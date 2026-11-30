@@ -109,6 +109,37 @@ const ANIMALS: SeedAnimal[] = [
     expect: "SERVED",
   },
   { name: null, tag: "C-303", type: "CATTLE", sex: "FEMALE", dobDaysAgo: 400, expect: "OPEN" },
+
+  // Sheep: 150-day gestation, 17-day heat cycle, pregnancy check on day 34
+  { name: "Bello", tag: "S-B01", type: "SHEEP", sex: "MALE", age: [2, 0] },
+  {
+    // Served 20 days ago: the heat check (day 17) is 3 days late, pregnancy check on day 34.
+    name: "Kemi", tag: "S-401", type: "SHEEP", sex: "FEMALE", age: [1, 8],
+    steps: [{ day: -20, event: "SERVED", sire: "Bello" }],
+    expect: "SERVED",
+  },
+  {
+    // Confirmed pregnant, birth in about three months.
+    name: "Lola", tag: "S-402", type: "SHEEP", sex: "FEMALE", age: [3, 0],
+    steps: [{ day: -60, event: "SERVED", sire: "Bello" }, { day: -26, event: "PREGNANCY_CONFIRMED" }],
+    expect: "PREGNANT",
+  },
+
+  // Rabbits: 31-day gestation, no heat check, pregnancy check on day 14, nest box on day 28
+  { name: "Bobo", tag: "R-B01", type: "RABBIT", sex: "MALE", age: [1, 0] },
+  {
+    // Served 12 days ago: feel for kits in 2 days.
+    name: "Snowy", tag: "R-501", type: "RABBIT", sex: "FEMALE", age: [0, 10],
+    steps: [{ day: -12, event: "SERVED", sire: "Bobo" }],
+    expect: "SERVED",
+  },
+  {
+    // Kits due in 4 days: "Due soon", nest box reminder tomorrow.
+    name: "Coco", tag: "R-502", type: "RABBIT", sex: "FEMALE", age: [1, 2],
+    steps: [{ day: -27, event: "SERVED", sire: "Bobo" }, { day: -13, event: "PREGNANCY_CONFIRMED" }],
+    expect: "DUE_SOON",
+  },
+  { name: null, tag: "R-503", type: "RABBIT", sex: "FEMALE", age: [0, 7], expect: "OPEN" },
 ];
 
 function refuseInProduction() {

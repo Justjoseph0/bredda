@@ -1,0 +1,107 @@
+/*
+ * Bredda service worker. Plain JavaScript, no libraries.
+ *
+ * What it caches:
+ *   - /_next/static/* (JavaScript, CSS, fonts). These file names change whenever their
+ *     content changes, so a cached copy can never be out of date.
+ *   - The offline page and the app icons, refreshed on every deploy.
+ *
+ * What it never caches: pages, page data, Server Actions, /api, login or session anything.
+ * Those always come from the network, so a farmer never sees old animal data or an old login.
+ * When a page cannot be loaded because there is no network, the offline page is shown instead.
+ */
+
+// Registered as /sw.js?v=<build id>. A new deploy means a new URL, which installs a fresh worker.
+const VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
+const STATIC_CACHE = "bredda-static"; // kept across deploys, trimmed to MAX_STATIC entries
+const SHELL_CACHE = `bredda-shell-${VERSION}`; // offline page + icons for this deploy
+const OFFLINE_URL = "/offline";
+const SHELL_FILES = ["/icon.svg", "/icons/icon-192.png"];
+const MAX_STATIC = 150;
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      // No cookies: the offline page is the same for everyone and must not touch the session.
+      const response = await fetch(OFFLINE_URL, { cache: "reload", credentials: "omit" });
+      if (!response.ok) throw new Error(`Could not fetch the offline page (${response.status})`);
+      const html = await response.clone().text();
+      await cache.put(OFFLINE_URL, response);
+      await Promise.all(SHELL_FILES.map((url) => cache.add(url).catch(() => {})));
+
+      // Also keep the CSS, JavaScript and font the offline page needs, so it shows in our style.
+      const assets = new Set(html.match(/\/_next\/static\/[^"'\s\\)]+/g) || []);
+      const staticCache = await caches.open(STATIC_CACHE);
+      await Promise.all([...assets].map((url) => staticCache.add(url).catch(() => {})));
+
+      await self.skipWaiting();
+    })(),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      // Remove the offline page and icons of older deploys.
+      const names = await caches.keys();
+      await Promise.all(
+        names.filter((n) => n.startsWith("bredda-shell-") && n !== SHELL_CACHE).map((n) => caches.delete(n)),
+      );
+      // Start page requests while the worker wakes up, so it never slows a page down.
+      if (self.registration.navigationPreload) await self.registration.navigationPreload.enable();
+      await self.clients.claim();
+    })(),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return; // Server Actions, logins, forms: network only
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Opening a page: always the network. Only when that fails, the offline page.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      (async () => {
+        try {
+          const preloaded = await event.preloadResponse;
+          return preloaded || (await fetch(request));
+        } catch {
+          const offline = await caches.match(OFFLINE_URL, { cacheName: SHELL_CACHE });
+          return offline || Response.error();
+        }
+      })(),
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(cacheFirst(request));
+    return;
+  }
+
+  if (SHELL_FILES.includes(url.pathname) || url.pathname.startsWith("/icons/")) {
+    event.respondWith(caches.match(request, { cacheName: SHELL_CACHE }).then((hit) => hit || fetch(request)));
+  }
+  // Everything else (page data, /api, images, the manifest) is left to the browser as normal.
+});
+
+async function cacheFirst(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const response = await fetch(request);
+  if (response.ok && response.type === "basic") {
+    await cache.put(request, response.clone());
+    trim(cache);
+  }
+  return response;
+}
+
+// Keep the cache small on cheap phones: drop the oldest files beyond MAX_STATIC.
+async function trim(cache) {
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - MAX_STATIC; i++) await cache.delete(keys[i]);
+}

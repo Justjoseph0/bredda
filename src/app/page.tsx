@@ -13,7 +13,7 @@ const benefits = [
   {
     Icon: BellIcon,
     title: "SMS reminders",
-    text: "A text at 7am on the days a sow, goat or cow needs you. Works on any phone, even without data.",
+    text: "A text every morning an animal needs you. Works on any phone, even without data.",
   },
   {
     Icon: CalendarIcon,
@@ -70,7 +70,7 @@ export default function Home() {
 
           <div className="pt-8 lg:pt-4">
             <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-sm font-bold text-accent-200">
-              For pig, goat and cattle farmers in Nigeria
+              For livestock farmers in Nigeria
             </p>
             <h1 className="mt-4 text-[2.35rem] font-extrabold leading-[1.1] tracking-tight lg:text-6xl">
               Never miss a heat, a service or a <span className="text-accent-400">birth</span>.
@@ -94,9 +94,12 @@ export default function Home() {
 
       {/* Animals */}
       <section className="mx-auto max-w-5xl px-5 pt-10">
-        <ul className="grid grid-cols-3 gap-3">
+        <ul className="flex flex-wrap justify-center gap-3">
           {ANIMAL_TYPES.map((t) => (
-            <li key={t} className={`${card} flex flex-col items-center gap-2 px-2 py-4 text-center`}>
+            <li
+              key={t}
+              className={`${card} flex w-[calc((100%-1.5rem)/3)] flex-col items-center gap-2 px-2 py-4 text-center sm:w-[calc((100%-3rem)/5)]`}
+            >
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-800">
                 <AnimalIcon type={t} className="h-8 w-8" />
               </span>
@@ -196,7 +199,7 @@ function TodayPreview() {
           </div>
           <div className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-2.5 text-sm font-bold text-brand-900">
             <CheckIcon className="h-4 w-4" />
-            SMS sent at 7:00am
+            Morning SMS sent
           </div>
         </div>
       </div>

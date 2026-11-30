@@ -82,7 +82,7 @@ export async function syncLockedAnimal(
   if (!data) return;
 
   const plan = animal.sex === "FEMALE" ? planReminders(data.breedingEvents, animal.type) : [];
-  const { cancelIds, create } = diffReminders(plan, data.reminders, todayIso);
+  const { cancelIds, create } = diffReminders(plan, data.reminders, todayIso, animal.type);
 
   if (cancelIds.length > 0) {
     await tx.reminder.updateMany({

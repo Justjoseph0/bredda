@@ -152,7 +152,7 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
                       when={when.text}
                       late={when.late}
                       detail={
-                        r.type === "BIRTH_DUE" ? `Birth expected ${formatDate(birthDateFor(due))}` : undefined
+                        r.type === "BIRTH_DUE" ? `Birth expected ${formatDate(birthDateFor(due, animal.type))}` : undefined
                       }
                       done={false}
                       canComplete={due <= today}

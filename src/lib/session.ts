@@ -39,7 +39,7 @@ export async function deleteSession(): Promise<void> {
   store.delete(SESSION_COOKIE);
 }
 
-export type CurrentUser = { id: string; phone: string };
+export type CurrentUser = { id: string; phone: string; reminderSmsEnabled: boolean };
 
 /** Returns the logged-in farmer, or null. Reads the request, so render it inside <Suspense>. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
@@ -51,7 +51,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     select: {
       id: true,
       expiresAt: true,
-      user: { select: { id: true, phone: true } },
+      user: { select: { id: true, phone: true, reminderSmsEnabled: true } },
     },
   });
   if (!session) return null;

@@ -45,6 +45,8 @@ enum AnimalType {
   PIG
   GOAT
   CATTLE
+  SHEEP
+  RABBIT
 }
 
 enum Sex {

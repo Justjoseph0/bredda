@@ -1,0 +1,65 @@
+import { Suspense } from "react";
+import { logout } from "@/app/actions/auth";
+import { AppShell } from "@/components/AppNav";
+import { ListSkeleton } from "@/components/EmptyState";
+import { SunIcon } from "@/components/Icons";
+import { SubmitButton } from "@/components/LinkPending";
+import { SmsToggle } from "@/components/SmsToggle";
+import { card, secondaryButton } from "@/components/styles";
+import { measure } from "@/lib/perf";
+import { formatNigerianPhone } from "@/lib/phone";
+import { requireUser } from "@/lib/session";
+
+export const metadata = { title: "Settings · Bredda" };
+
+export default function SettingsPage() {
+  return (
+    <AppShell current="/settings">
+      <main>
+        <h1 className="mb-5 text-3xl font-extrabold tracking-tight">Settings</h1>
+        <Suspense fallback={<ListSkeleton label="Loading your settings…" rows={2} />}>
+          <SettingsContent />
+        </Suspense>
+      </main>
+    </AppShell>
+  );
+}
+
+async function SettingsContentImpl() {
+  const user = await requireUser();
+  const phone = formatNigerianPhone(user.phone);
+
+  return (
+    <div className="space-y-8">
+      <section>
+        <h2 className="mb-3 text-xl font-extrabold tracking-tight">Reminders</h2>
+        <div className={`${card} p-4`}>
+          <SmsToggle enabled={user.reminderSmsEnabled} phone={phone} />
+        </div>
+        <p className="mt-3 flex gap-2 px-1 text-base text-muted">
+          <SunIcon className="mt-0.5 h-5 w-5 shrink-0 text-accent-700" />
+          Reminders always show on the Today screen, whether texts are on or off.
+        </p>
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-xl font-extrabold tracking-tight">Account</h2>
+        <div className={`${card} space-y-4 p-5`}>
+          <div>
+            <p className="text-sm font-bold uppercase tracking-wide text-muted">Phone number</p>
+            <p className="text-xl font-bold">{phone}</p>
+          </div>
+          <form action={logout}>
+            <SubmitButton pendingLabel="Logging out…" className={secondaryButton}>
+              Log out
+            </SubmitButton>
+          </form>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function SettingsContent() {
+  return measure("page /settings", SettingsContentImpl, { page: true });
+}

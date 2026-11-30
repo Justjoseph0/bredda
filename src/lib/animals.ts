@@ -1,15 +1,18 @@
 // Plain helpers shared by server code and forms. No server-only imports here.
 
-export const ANIMAL_TYPES = ["PIG", "GOAT", "CATTLE"] as const;
+// The order here is the order on screens (form tiles, list groups).
+export const ANIMAL_TYPES = ["PIG", "GOAT", "SHEEP", "CATTLE", "RABBIT"] as const;
 export type AnimalTypeValue = (typeof ANIMAL_TYPES)[number];
 
 export const SEXES = ["MALE", "FEMALE"] as const;
 export type SexValue = (typeof SEXES)[number];
 
-export const TYPE_LABELS: Record<AnimalTypeValue, { one: string; many: string; emoji: string }> = {
-  PIG: { one: "Pig", many: "Pigs", emoji: "🐖" },
-  GOAT: { one: "Goat", many: "Goats", emoji: "🐐" },
-  CATTLE: { one: "Cattle", many: "Cattle", emoji: "🐄" },
+export const TYPE_LABELS: Record<AnimalTypeValue, { one: string; many: string }> = {
+  PIG: { one: "Pig", many: "Pigs" },
+  GOAT: { one: "Goat", many: "Goats" },
+  SHEEP: { one: "Sheep", many: "Sheep" },
+  CATTLE: { one: "Cattle", many: "Cattle" },
+  RABBIT: { one: "Rabbit", many: "Rabbits" },
 };
 
 export const SEX_LABELS: Record<SexValue, string> = {

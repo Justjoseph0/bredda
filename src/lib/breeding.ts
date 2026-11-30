@@ -23,7 +23,9 @@ export const EVENT_LABELS: Record<EventTypeValue, string> = {
 export const GESTATION_DAYS: Record<AnimalTypeValue, number> = {
   PIG: 114,
   GOAT: 150,
+  SHEEP: 150,
   CATTLE: 283,
+  RABBIT: 31,
 };
 
 export const DUE_SOON_DAYS = 7;

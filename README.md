@@ -1,6 +1,6 @@
 # Bredda
 
-A simple breeding tracker for livestock farmers in Nigeria (pigs, goats, cattle).
+A simple breeding tracker for livestock farmers in Nigeria (pigs, goats, sheep, cattle and rabbits).
 Built for cheap Android phones on slow internet: big buttons, few screens, plain English.
 
 Stack: Next.js 16 (App Router), TypeScript, Tailwind CSS 4, Prisma 7, Postgres (Neon), deployed on Vercel.
@@ -19,7 +19,7 @@ Stack: Next.js 16 (App Router), TypeScript, Tailwind CSS 4, Prisma 7, Postgres (
 - Reminders are created from breeding events and saved as rows with a due date.
   The **Today** screen is the home page after login. It lists reminders due today and overdue,
   grouped by animal, each with a Done button and an Undo for mistaken taps.
-- A daily SMS at 7am Lagos time lists each farmer's reminders that are due.
+- A morning SMS lists each farmer's reminders that are due.
 
 ## Setup
 
@@ -57,7 +57,7 @@ npm run seed
 ```
 
 This creates a test farmer you can log in as with phone **08000000000** and PIN **1234**.
-They get 16 pigs, goats and cattle. The females cover every status: open, served, pregnant,
+They get 23 pigs, goats, sheep, cattle and rabbits. The females cover every status: open, served, pregnant,
 due soon, and one past her due date. Today shows overdue reminders and a heat check due today.
 
 Each female's events are replayed in date order, and reminders are synced as of each event's
@@ -131,7 +131,7 @@ Status comes from the female's latest event, newest date first:
 | Pregnancy confirmed | Pregnant | From the last service in the same cycle, if any |
 
 Served or pregnant becomes **Due soon** from 7 days before the due date, and stays that way
-until a birth or "not pregnant" is recorded. Gestation: pigs 114 days, goats 150, cattle 283.
+until a birth or "not pregnant" is recorded. Gestation: pigs 114 days, goats 150, sheep 150, cattle 283, rabbits 31.
 
 Once an animal has breeding history, its kind and sex can no longer be changed. Deleting a female
 deletes her history. Deleting a male keeps the services but removes his name from them.
@@ -144,10 +144,20 @@ Reminders are worked out from the female's latest event:
 
 | Latest event | Reminders |
 | --- | --- |
-| In heat | Check for heat 21 days later |
-| Served | Check for heat on day 21, check if pregnant on day 28, get ready for birth 7 days before the due date |
+| In heat | Check for heat one heat cycle later (none for rabbits) |
+| Served | Check for heat one cycle later (none for rabbits), check if pregnant, get ready for birth before the due date |
 | Pregnancy confirmed | Only the birth reminder from that cycle's service |
 | Not pregnant, gave birth | None |
+
+The days depend on the kind of animal (`REMINDER_TIMING` in `src/lib/reminders.ts`):
+
+| Kind | Heat cycle | Pregnancy check | Get ready for birth | Birth |
+| --- | --- | --- | --- | --- |
+| Pigs | 21 days | day 28 | 7 days before | day 114 |
+| Goats | 21 days | day 28 | 7 days before | day 150 |
+| Sheep | 17 days | day 34 (two cycles) | 7 days before | day 150 |
+| Cattle | 21 days | day 28 | 7 days before | day 283 |
+| Rabbits | none (no heat check) | day 14 (feel for kits) | 3 days before (nest box, day 28) | day 31 |
 
 Every change to an animal's events or details runs `syncReminders` in the same database
 transaction. It compares the reminders the animal should have with the saved ones, cancels pending
@@ -253,3 +263,19 @@ requests per device or network, and delivery reports from Termii.
 - **Icons**: inline SVG only (`Icons.tsx`, `AnimalIcon.tsx`), no icon library and no images.
 - **Shared pieces**: `AppShell` (logo header + bottom tab bar), `EmptyState`, `ListSkeleton`, `StatusBadge` / `DueStrip`, and button/input classes in `styles.ts`.
 - "Overdue" is a display-only badge: a female whose due date has passed without a birth recorded. Her stored status is still "Due soon".
+
+## Installable app (PWA)
+
+No extra packages: Next's built-in `app/manifest.ts` plus a hand-written service worker.
+
+- **Manifest**: `src/app/manifest.ts` (opens on `/today`, standalone, deep green theme). Icons are in `public/icons/` (192 and 512, normal and maskable) and `src/app/apple-icon.png`, all rendered from the logo SVG.
+- **Service worker**: `public/sw.js`, registered by `src/components/ServiceWorker.tsx` in production builds only. In `next dev` it unregisters any leftover worker.
+  - Caches `/_next/static/*` (hashed, so never stale), the icons, and the offline page.
+  - Never caches pages, page data, Server Actions, `/api`, or anything to do with login or sessions. Those always go to the network.
+  - When a page can't load because there is no network, it shows `/offline` (`src/app/offline/page.tsx`), which reloads by itself when the phone comes back online.
+- **Updates**: every build gets a new `BREDDA_BUILD_ID` (`next.config.ts`), and the worker is registered as `/sw.js?v=<id>`. So each deploy installs a fresh worker and drops the old offline page. `/sw.js` is served with `Cache-Control: no-cache`.
+- **Testing** needs `npm run build && npm start` (or a Vercel deploy). Installing on a phone needs HTTPS.
+
+## Settings
+
+`/settings` (the gear in the app header) has an on/off switch for the morning reminder SMS, stored as `User.reminderSmsEnabled` (on by default). The daily cron only texts farmers with it on. It doesn't affect the Today screen or Forgot PIN codes, which always send. Log out is also on this screen.

@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { HerdIcon, PlusIcon, SunIcon } from "./Icons";
-import { LinkPendingBar } from "./LinkPending";
+import { GearIcon, HerdIcon, PlusIcon, SunIcon } from "./Icons";
+import { IconOrSpinner, LinkPendingBar } from "./LinkPending";
 import { Logo } from "./Logo";
 
-export type AppTab = "/today" | "/animals" | "/animals/new";
+export type AppTab = "/today" | "/animals" | "/animals/new" | "/settings";
 
 const tabs = [
   { href: "/today", label: "Today", Icon: SunIcon },
@@ -55,18 +55,11 @@ export function AppNav({ current }: { current: AppTab | null }) {
 }
 
 /**
- * The frame for every logged-in screen: a slim header with the logo, the page, and the
- * bottom tab bar. It holds no data, so it shows instantly while the page loads.
+ * The frame for every logged-in screen: a slim header with the logo and a Settings link,
+ * the page, and the bottom tab bar. It holds no data, so it shows instantly while the page loads.
  */
-export function AppShell({
-  current,
-  headerRight,
-  children,
-}: {
-  current: AppTab | null;
-  headerRight?: React.ReactNode;
-  children: React.ReactNode;
-}) {
+export function AppShell({ current, children }: { current: AppTab | null; children: React.ReactNode }) {
+  const onSettings = current === "/settings";
   return (
     <>
       <div className="mx-auto min-h-dvh max-w-md px-4 pb-32 pt-3">
@@ -74,7 +67,18 @@ export function AppShell({
           <Link href="/today" aria-label="Bredda, go to Today" className="-ml-1 rounded-xl p-1">
             <Logo />
           </Link>
-          {headerRight}
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            aria-current={onSettings ? "page" : undefined}
+            className={`-mr-1 flex h-12 w-12 items-center justify-center rounded-full transition-colors active:bg-black/5 ${
+              onSettings ? "bg-brand-50 text-brand-800" : "text-muted"
+            }`}
+          >
+            <IconOrSpinner>
+              <GearIcon className="h-6 w-6" />
+            </IconOrSpinner>
+          </Link>
         </header>
         {children}
       </div>

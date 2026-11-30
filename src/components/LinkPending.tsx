@@ -46,6 +46,12 @@ export function ChevronOrSpinner() {
   );
 }
 
+/** Shows `children` (an icon), swapped for a spinner while this link's page loads. */
+export function IconOrSpinner({ children }: { children: React.ReactNode }) {
+  const { pending } = useLinkStatus();
+  return pending ? <span aria-hidden className={`${spinner} animate-spin`} /> : <>{children}</>;
+}
+
 /** A form submit button that shows `pendingLabel` while the form is sending. */
 export function SubmitButton({
   children,

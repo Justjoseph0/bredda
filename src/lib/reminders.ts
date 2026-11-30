@@ -18,20 +18,46 @@ export const REMINDER_LABELS: Record<ReminderTypeValue, string> = {
   BIRTH_DUE: "Get ready for birth",
 };
 
-export const HEAT_CYCLE_DAYS = 21;
-export const PREGNANCY_CHECK_DAYS = 28;
-export const BIRTH_WARNING_DAYS = 7;
+export type ReminderTiming = {
+  /** Days from heat (or service) to the next expected heat. null: no heat check. */
+  heatCycleDays: number | null;
+  /** Days from service to the pregnancy check. */
+  pregnancyCheckDays: number;
+  /** How many days after it was due a new pregnancy check is still worth creating. */
+  pregnancyCheckUsefulDays: number;
+  /** "Get ready for birth" is due this many days before the expected birth. */
+  birthWarningDays: number;
+};
+
+/**
+ * When each kind of animal gets its reminders.
+ *
+ * - Pigs, goats, cattle: heat cycle of about 21 days, pregnancy check at day 28.
+ * - Sheep: heat cycle of about 17 days. Pregnancy check at day 34, two cycles after
+ *   service: by then she has missed two heats, and a scan can confirm it.
+ * - Rabbits: no heat cycle (does ovulate when mated), so no heat check. Pregnancy is
+ *   only 31 days: feel her belly for kits at day 14, and put the nest box in 3 days
+ *   before the birth (day 28).
+ */
+export const REMINDER_TIMING: Record<AnimalTypeValue, ReminderTiming> = {
+  PIG: { heatCycleDays: 21, pregnancyCheckDays: 28, pregnancyCheckUsefulDays: 14, birthWarningDays: 7 },
+  GOAT: { heatCycleDays: 21, pregnancyCheckDays: 28, pregnancyCheckUsefulDays: 14, birthWarningDays: 7 },
+  SHEEP: { heatCycleDays: 17, pregnancyCheckDays: 34, pregnancyCheckUsefulDays: 14, birthWarningDays: 7 },
+  CATTLE: { heatCycleDays: 21, pregnancyCheckDays: 28, pregnancyCheckUsefulDays: 14, birthWarningDays: 7 },
+  RABBIT: { heatCycleDays: null, pregnancyCheckDays: 14, pregnancyCheckUsefulDays: 7, birthWarningDays: 3 },
+};
 
 /**
  * A new reminder is only created while it can still help. This stops a farmer who
  * records an old event from getting a pile of reminders that are long past.
  * Reminders that already exist are never removed for being late.
  */
-const USEFUL_FOR_DAYS: Record<ReminderTypeValue, number> = {
-  HEAT_CHECK: 3,
-  PREGNANCY_CHECK: 14,
-  BIRTH_DUE: BIRTH_WARNING_DAYS, // until the expected birth date
-};
+function usefulForDays(type: ReminderTypeValue, animalType: AnimalTypeValue): number {
+  const t = REMINDER_TIMING[animalType];
+  if (type === "HEAT_CHECK") return 3;
+  if (type === "PREGNANCY_CHECK") return t.pregnancyCheckUsefulDays;
+  return t.birthWarningDays; // until the expected birth date
+}
 
 export type EventForPlan = { id: string; type: EventTypeValue; date: Date; createdAt: Date };
 
@@ -46,11 +72,11 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
  * The reminders a female should have right now, worked out from her events.
- * The latest event decides:
+ * The latest event decides (days per kind of animal are in REMINDER_TIMING):
  *
- * - In heat: check for the next heat 21 days later.
- * - Served: check for heat on day 21, check pregnancy on day 28,
- *   and get ready for birth 7 days before the due date.
+ * - In heat: check for the next heat one cycle later (not for rabbits).
+ * - Served: check for heat one cycle later (not for rabbits), check pregnancy,
+ *   and get ready for birth a few days before the due date.
  * - Pregnancy confirmed: only the birth reminder from the service in this cycle.
  * - Not pregnant, gave birth, or no events: nothing.
  */
@@ -59,23 +85,30 @@ export function planReminders(events: EventForPlan[], animalType: AnimalTypeValu
   const latest = sorted[0];
   if (!latest) return [];
 
+  const timing = REMINDER_TIMING[animalType];
+
   if (latest.type === "IN_HEAT") {
-    return [{ type: "HEAT_CHECK", dueDate: addDays(iso(latest.date), HEAT_CYCLE_DAYS), sourceEventId: latest.id }];
+    if (timing.heatCycleDays === null) return [];
+    return [{ type: "HEAT_CHECK", dueDate: addDays(iso(latest.date), timing.heatCycleDays), sourceEventId: latest.id }];
   }
 
   const birthReminder = (service: EventForPlan): PlannedReminder => ({
     type: "BIRTH_DUE",
-    dueDate: addDays(iso(service.date), GESTATION_DAYS[animalType] - BIRTH_WARNING_DAYS),
+    dueDate: addDays(iso(service.date), GESTATION_DAYS[animalType] - timing.birthWarningDays),
     sourceEventId: service.id,
   });
 
   if (latest.type === "SERVED") {
     const served = iso(latest.date);
-    return [
-      { type: "HEAT_CHECK", dueDate: addDays(served, HEAT_CYCLE_DAYS), sourceEventId: latest.id },
-      { type: "PREGNANCY_CHECK", dueDate: addDays(served, PREGNANCY_CHECK_DAYS), sourceEventId: latest.id },
+    const plan: PlannedReminder[] = [];
+    if (timing.heatCycleDays !== null) {
+      plan.push({ type: "HEAT_CHECK", dueDate: addDays(served, timing.heatCycleDays), sourceEventId: latest.id });
+    }
+    plan.push(
+      { type: "PREGNANCY_CHECK", dueDate: addDays(served, timing.pregnancyCheckDays), sourceEventId: latest.id },
       birthReminder(latest),
-    ];
+    );
+    return plan;
   }
 
   if (latest.type === "PREGNANCY_CONFIRMED") {
@@ -91,8 +124,12 @@ export function planReminders(events: EventForPlan[], animalType: AnimalTypeValu
 }
 
 /** Whether a reminder that does not exist yet is still worth creating today. */
-export function stillUseful(r: Pick<PlannedReminder, "type" | "dueDate">, todayIso: string): boolean {
-  return daysBetween(r.dueDate, todayIso) <= USEFUL_FOR_DAYS[r.type];
+export function stillUseful(
+  r: Pick<PlannedReminder, "type" | "dueDate">,
+  todayIso: string,
+  animalType: AnimalTypeValue,
+): boolean {
+  return daysBetween(r.dueDate, todayIso) <= usefulForDays(r.type, animalType);
 }
 
 export type ExistingReminder = {
@@ -116,6 +153,7 @@ export function diffReminders(
   plan: PlannedReminder[],
   existing: ExistingReminder[],
   todayIso: string,
+  animalType: AnimalTypeValue,
 ): { cancelIds: string[]; create: PlannedReminder[] } {
   const planned = new Set(plan.map(key));
   const kept = new Set<string>();
@@ -131,7 +169,7 @@ export function diffReminders(
     }
   }
 
-  const create = plan.filter((p) => !kept.has(key(p)) && stillUseful(p, todayIso));
+  const create = plan.filter((p) => !kept.has(key(p)) && stillUseful(p, todayIso, animalType));
   return { cancelIds, create };
 }
 
@@ -146,6 +184,6 @@ export function reminderWhen(todayIso: string, dueIso: string): { text: string; 
 }
 
 /** Extra line for the birth reminder: the expected birth date. */
-export function birthDateFor(reminderDueIso: string): string {
-  return addDays(reminderDueIso, BIRTH_WARNING_DAYS);
+export function birthDateFor(reminderDueIso: string, animalType: AnimalTypeValue): string {
+  return addDays(reminderDueIso, REMINDER_TIMING[animalType].birthWarningDays);
 }

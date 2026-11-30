@@ -58,7 +58,7 @@ function parseAnimal(v: AnimalFormValues): ParsedAnimal | string {
   if (!v.name && !v.tagNumber) return "Please give the animal a name or a tag number.";
   if (v.name.length > 60) return "The name is too long.";
   if (v.tagNumber.length > 30) return "The tag number is too long.";
-  if (!ANIMAL_TYPES.includes(v.type as AnimalTypeValue)) return "Please choose pig, goat or cattle.";
+  if (!ANIMAL_TYPES.includes(v.type as AnimalTypeValue)) return "Please choose what animal it is.";
   if (!SEXES.includes(v.sex as SexValue)) return "Please choose male or female.";
 
   const today = todayInNigeria();

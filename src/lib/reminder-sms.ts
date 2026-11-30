@@ -5,7 +5,13 @@ import { birthDateFor, type ReminderTypeValue } from "./reminders";
 import { toSmsSafe } from "./sms";
 
 /** Reminders are only for females, so name them the way farmers do. */
-const KIND: Record<AnimalTypeValue, string> = { PIG: "Sow", GOAT: "Goat", CATTLE: "Cow" };
+const KIND: Record<AnimalTypeValue, string> = {
+  PIG: "Sow",
+  GOAT: "Goat",
+  SHEEP: "Ewe",
+  CATTLE: "Cow",
+  RABBIT: "Doe",
+};
 
 /** Two SMS pages. Longer messages list what fits and point to the app. */
 export const MAX_SMS_LENGTH = 306;
@@ -19,7 +25,7 @@ export type ReminderForSms = {
 function whatToDo(r: ReminderForSms, todayIso: string): string {
   if (r.type === "HEAT_CHECK") return "check for heat";
   if (r.type === "PREGNANCY_CHECK") return "check if pregnant";
-  const days = daysBetween(todayIso, birthDateFor(r.dueDate));
+  const days = daysBetween(todayIso, birthDateFor(r.dueDate, r.animal.type));
   if (days > 1) return `birth in ${days} days`;
   if (days === 1) return "birth tomorrow";
   if (days === 0) return "birth due today";

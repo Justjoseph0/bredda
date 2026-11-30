@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { ServiceWorker } from "@/components/ServiceWorker";
 import "./globals.css";
 
 // Plus Jakarta Sans, Latin letters only (27 KB), served from our own domain: no extra
@@ -13,7 +14,9 @@ const jakarta = localFont({
 
 export const metadata: Metadata = {
   title: "Bredda",
-  description: "Breeding records and reminders for your pigs, goats and cattle.",
+  description: "Breeding records and reminders for your pigs, goats, sheep, cattle and rabbits.",
+  applicationName: "Bredda",
+  appleWebApp: { capable: true, title: "Bredda", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -25,7 +28,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={jakarta.variable}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <ServiceWorker />
+      </body>
     </html>
   );
 }

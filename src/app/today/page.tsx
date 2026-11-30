@@ -118,7 +118,7 @@ async function TodayListImpl() {
                       label={REMINDER_LABELS[r.type]}
                       when={when.text}
                       late={when.late}
-                      detail={r.type === "BIRTH_DUE" ? `Birth expected ${formatDate(birthDateFor(due))}` : undefined}
+                      detail={r.type === "BIRTH_DUE" ? `Birth expected ${formatDate(birthDateFor(due, animal.type))}` : undefined}
                       done={r.status === "DONE"}
                       canComplete
                     />
