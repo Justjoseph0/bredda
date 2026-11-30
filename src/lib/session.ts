@@ -1,0 +1,81 @@
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import { cache } from "react";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/db";
+import {
+  SESSION_COOKIE,
+  SESSION_DAYS,
+  sessionCookieOptions,
+} from "@/lib/session-cookie";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function newExpiry(): Date {
+  return new Date(Date.now() + SESSION_DAYS * DAY_MS);
+}
+
+/** Call only from a Server Action or Route Handler. */
+export async function createSession(userId: string): Promise<void> {
+  const token = randomBytes(32).toString("base64url");
+  await prisma.session.create({
+    data: { userId, tokenHash: hashToken(token), expiresAt: newExpiry() },
+  });
+  (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
+}
+
+/** Call only from a Server Action or Route Handler. */
+export async function deleteSession(): Promise<void> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (token) {
+    await prisma.session.deleteMany({ where: { tokenHash: hashToken(token) } });
+  }
+  store.delete(SESSION_COOKIE);
+}
+
+export type CurrentUser = { id: string; phone: string };
+
+/** Returns the logged-in farmer, or null. Reads the request, so render it inside <Suspense>. */
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+
+  const session = await prisma.session.findUnique({
+    where: { tokenHash: hashToken(token) },
+    select: {
+      id: true,
+      expiresAt: true,
+      user: { select: { id: true, phone: true } },
+    },
+  });
+  if (!session) return null;
+
+  const now = Date.now();
+  if (session.expiresAt.getTime() <= now) {
+    await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
+    return null;
+  }
+
+  // Sliding expiry: push the end date forward, at most once a week to save writes.
+  if (session.expiresAt.getTime() - now < (SESSION_DAYS - 7) * DAY_MS) {
+    await prisma.session.update({
+      where: { id: session.id },
+      data: { expiresAt: newExpiry() },
+    });
+  }
+
+  return session.user;
+});
+
+/** Same as getCurrentUser, but sends visitors who are not logged in to the login page. */
+export async function requireUser(): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  return user;
+}
