@@ -1,26 +1,84 @@
 import Link from "next/link";
+import { HerdIcon, PlusIcon, SunIcon } from "./Icons";
+import { LinkPendingBar } from "./LinkPending";
+import { Logo } from "./Logo";
+
+export type AppTab = "/today" | "/animals" | "/animals/new";
 
 const tabs = [
-  { href: "/today", label: "Today" },
-  { href: "/animals", label: "My animals" },
+  { href: "/today", label: "Today", Icon: SunIcon },
+  { href: "/animals", label: "Animals", Icon: HerdIcon },
+  { href: "/animals/new", label: "Add", Icon: PlusIcon },
 ] as const;
 
-// Two big tabs at the top of the main screens.
-export function AppNav({ current }: { current: "/today" | "/animals" }) {
+/** The tab bar fixed to the bottom of the screen, within thumb reach. */
+export function AppNav({ current }: { current: AppTab | null }) {
   return (
-    <nav className="mb-6 grid grid-cols-2 gap-2 rounded-2xl bg-stone-200 p-1">
-      {tabs.map((t) => (
-        <Link
-          key={t.href}
-          href={t.href}
-          aria-current={t.href === current ? "page" : undefined}
-          className={`flex h-12 items-center justify-center rounded-xl text-lg font-semibold ${
-            t.href === current ? "bg-white text-green-800 shadow-sm" : "text-stone-700"
-          }`}
-        >
-          {t.label}
-        </Link>
-      ))}
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(23_32_27/0.25)] backdrop-blur"
+    >
+      <div className="mx-auto grid h-[4.25rem] max-w-md grid-cols-3 px-2">
+        {tabs.map(({ href, label, Icon }) => {
+          const active = href === current;
+          const isAdd = href === "/animals/new";
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={`relative flex flex-col items-center justify-center gap-0.5 text-sm font-bold ${
+                active ? "text-brand-800" : "text-muted"
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`absolute inset-x-6 top-0 h-1 rounded-b-full bg-accent-400 transition-opacity ${
+                  active ? "opacity-100" : "opacity-0"
+                }`}
+              />
+              <span
+                className={`flex h-9 w-14 items-center justify-center rounded-full transition-colors ${
+                  isAdd ? "bg-brand-800 text-white" : active ? "bg-brand-50" : ""
+                }`}
+              >
+                <Icon className="h-6 w-6" />
+              </span>
+              {label}
+              <LinkPendingBar />
+            </Link>
+          );
+        })}
+      </div>
     </nav>
+  );
+}
+
+/**
+ * The frame for every logged-in screen: a slim header with the logo, the page, and the
+ * bottom tab bar. It holds no data, so it shows instantly while the page loads.
+ */
+export function AppShell({
+  current,
+  headerRight,
+  children,
+}: {
+  current: AppTab | null;
+  headerRight?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      <div className="mx-auto min-h-dvh max-w-md px-4 pb-32 pt-3">
+        <header className="mb-4 flex h-14 items-center justify-between">
+          <Link href="/today" aria-label="Bredda, go to Today" className="-ml-1 rounded-xl p-1">
+            <Logo />
+          </Link>
+          {headerRight}
+        </header>
+        {children}
+      </div>
+      <AppNav current={current} />
+    </>
   );
 }

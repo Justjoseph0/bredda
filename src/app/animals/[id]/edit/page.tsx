@@ -2,8 +2,11 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { deleteAnimal, updateAnimal } from "@/app/actions/animals";
 import { AnimalForm } from "@/components/AnimalForm";
+import { AppShell } from "@/components/AppNav";
+import { ListSkeleton } from "@/components/EmptyState";
 import { DeleteAnimalButton } from "@/components/DeleteAnimalButton";
 import { prisma } from "@/lib/db";
+import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
 import { ageInMonths, toIsoDate } from "@/lib/animals";
 
@@ -11,26 +14,32 @@ export const metadata = { title: "Edit animal · Bredda" };
 
 export default function EditAnimalPage({ params }: PageProps<"/animals/[id]/edit">) {
   return (
-    <main>
-      <h1 className="mb-6 text-3xl font-bold">Edit animal</h1>
-      <Suspense fallback={<p className="text-center text-lg text-stone-600">Loading…</p>}>
-        <EditAnimal params={params} />
-      </Suspense>
-    </main>
+    <AppShell current="/animals">
+      <main>
+        <h1 className="mb-5 text-3xl font-extrabold tracking-tight">Edit animal</h1>
+        <Suspense fallback={<ListSkeleton label="Loading…" rows={3} />}>
+          <EditAnimal params={params} />
+        </Suspense>
+      </main>
+    </AppShell>
   );
 }
 
-async function EditAnimal({ params }: { params: Promise<{ id: string }> }) {
+async function EditAnimalImpl({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, user] = await Promise.all([params, requireUser()]);
-  const animal = await prisma.animal.findFirst({ where: { id, userId: user.id } });
+  // The event count comes back in the same query as the animal.
+  const animal = await prisma.animal.findFirst({
+    where: { id, userId: user.id },
+    include: { _count: { select: { breedingEvents: true } } },
+  });
   if (!animal) notFound();
 
   const months = ageInMonths(animal.dateOfBirth);
   const label = animal.name ?? `tag ${animal.tagNumber}`;
-  const eventCount = await prisma.breedingEvent.count({ where: { animalId: animal.id } });
+  const eventCount = animal._count.breedingEvents;
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <AnimalForm
         action={updateAnimal.bind(null, animal.id)}
         submitLabel="Save changes"
@@ -49,4 +58,8 @@ async function EditAnimal({ params }: { params: Promise<{ id: string }> }) {
       <DeleteAnimalButton animalLabel={label} eventCount={eventCount} onDelete={deleteAnimal.bind(null, animal.id)} />
     </div>
   );
+}
+
+function EditAnimal(props: { params: Promise<{ id: string }> }) {
+  return measure("page /animals/[id]/edit", () => EditAnimalImpl(props), { page: true });
 }

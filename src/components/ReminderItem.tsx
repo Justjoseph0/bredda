@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { markReminderDone, undoReminderDone } from "@/app/actions/reminders";
+import { CheckIcon, ClockIcon } from "./Icons";
 
 type Props = {
   id: string;
@@ -28,23 +29,33 @@ export function ReminderItem({ id, label, when, late, detail, done, canComplete 
   }
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
+    <li className="flex flex-wrap items-center justify-between gap-3 py-4">
       <div className="min-w-0 flex-1">
-        <p className={`text-xl font-semibold ${done ? "text-stone-500 line-through" : ""}`}>{label}</p>
-        <p className={`text-lg ${late && !done ? "font-semibold text-red-800" : "text-stone-700"}`}>{when}</p>
-        {detail && <p className="text-lg text-stone-700">{detail}</p>}
-        {error && <p className="text-base text-red-800">{error}</p>}
+        <p className={`text-lg font-bold ${done ? "text-muted line-through decoration-2" : "text-ink"}`}>{label}</p>
+        <p
+          className={`mt-0.5 flex items-center gap-1.5 text-base ${
+            late && !done ? "font-bold text-red-800" : "font-medium text-muted"
+          }`}
+        >
+          <ClockIcon className="h-4 w-4 shrink-0" />
+          {when}
+        </p>
+        {detail && <p className="mt-0.5 text-base font-medium text-muted">{detail}</p>}
+        {error && <p className="mt-1 text-base font-semibold text-red-800">{error}</p>}
       </div>
       {done ? (
         <div className="flex shrink-0 items-center gap-1">
-          <span className="text-lg font-semibold text-green-800">✓ Done</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-base font-bold text-brand-800">
+            <CheckIcon className="h-4 w-4" />
+            Done
+          </span>
           <button
             type="button"
             disabled={pending}
             onClick={() => run(undoReminderDone)}
-            className="h-12 px-2 text-base text-stone-700 underline"
+            className="h-12 px-2 text-base font-semibold text-muted underline underline-offset-4"
           >
-            Undo
+            {pending ? "Undoing…" : "Undo"}
           </button>
         </div>
       ) : (
@@ -53,9 +64,16 @@ export function ReminderItem({ id, label, when, late, detail, done, canComplete 
             type="button"
             disabled={pending}
             onClick={() => run(markReminderDone)}
-            className="h-14 shrink-0 rounded-xl bg-green-700 px-5 text-xl font-semibold text-white active:bg-green-800 disabled:opacity-60"
+            className="inline-flex h-14 shrink-0 items-center gap-2 rounded-2xl bg-brand-800 px-5 text-lg font-bold text-white shadow-[0_6px_16px_-6px_rgb(11_74_49/0.6)] transition-transform active:scale-95 active:bg-brand-900 disabled:opacity-60"
           >
-            {pending ? "…" : "Done"}
+            {pending ? (
+              "…"
+            ) : (
+              <>
+                <CheckIcon className="h-5 w-5" />
+                Done
+              </>
+            )}
           </button>
         )
       )}

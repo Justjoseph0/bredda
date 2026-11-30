@@ -1,6 +1,9 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // Load related records (session -> user, animal -> events and reminders) in one
+  // joined query instead of one extra round trip per relation.
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -8,18 +11,22 @@ datasource db {
 }
 
 model User {
-  id                String    @id @default(cuid())
+  id                 String    @id @default(cuid())
   // Stored in international format, e.g. +2348031234567
-  phone             String    @unique
-  pinHash           String
+  phone              String    @unique
+  pinHash            String
   // Brute-force protection: a 4-digit PIN only has 10,000 possibilities.
-  failedPinAttempts Int       @default(0)
-  lockedUntil       DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  failedPinAttempts  Int       @default(0)
+  lockedUntil        DateTime?
+  // Daily reminder SMS. The seed\'s test farmer has this off so no real number gets texted.
+  reminderSmsEnabled Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  sessions Session[]
-  animals  Animal[]
+  sessions      Session[]
+  animals       Animal[]
+  smsLogs       SmsLog[]
+  pinResetCodes PinResetCode[]
 }
 
 model Session {
@@ -131,11 +138,72 @@ model Reminder {
   sourceEvent   BreedingEvent? @relation(fields: [sourceEventId], references: [id], onDelete: SetNull)
   completedAt   DateTime?
   cancelledAt   DateTime?
+  // When the reminder went out by SMS. Set before sending, so a second run of the
+  // daily job skips it, and cleared again if the SMS fails so the next run retries.
+  // Sending does not mark the reminder done.
+  sentAt        DateTime?
+  smsLogId      String?
+  smsLog        SmsLog?        @relation(fields: [smsLogId], references: [id], onDelete: SetNull)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
   // For the daily job: pending reminders due on or before a date.
   @@index([status, dueDate])
-  @@index([animalId, status])
+  // Today screen and animal page: pending reminders for a farmer's animals, by due date.
+  @@index([animalId, status, dueDate])
   @@index([sourceEventId])
+}
+
+enum SmsPurpose {
+  REMINDERS
+  PIN_RESET
+}
+
+enum SmsStatus {
+  SENT
+  FAILED
+  // No Termii key set: printed to the console instead of sent.
+  LOGGED
+}
+
+// Every SMS the app tries to send, so you can see what went out and what failed.
+model SmsLog {
+  id                String     @id @default(cuid())
+  // Kept if the farmer is deleted, so the record of what was sent stays.
+  userId            String?
+  user              User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  phone             String
+  purpose           SmsPurpose
+  // PIN reset codes are masked here.
+  message           String
+  status            SmsStatus
+  // "termii" or "console"
+  provider          String
+  providerMessageId String?
+  // Termii's reply as received, for troubleshooting.
+  response          Json?
+  error             String?
+  createdAt         DateTime   @default(now())
+
+  reminders Reminder[]
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+model PinResetCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // HMAC of the 6-digit code; the code itself is never stored.
+  codeHash  String
+  expiresAt DateTime
+  // Wrong guesses against this code. After 5 it stops working.
+  attempts  Int       @default(0)
+  // Set when the code is used, or replaced by a newer code.
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  // For "codes requested in the last hour" and "latest code".
+  @@index([userId, createdAt])
 }

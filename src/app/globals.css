@@ -1,5 +1,38 @@
 @import "tailwindcss";
 
+/* Bredda colours. Deep green for the brand, warm amber as the accent, an off-white page.
+   Text colours are kept dark so they stay readable on a phone outside in strong sunlight. */
+@theme {
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-brand-50: #eef7f1;
+  --color-brand-100: #d8eedf;
+  --color-brand-200: #b2dcc0;
+  --color-brand-500: #23885a;
+  --color-brand-600: #17714a;
+  --color-brand-700: #0f5c3c;
+  --color-brand-800: #0b4a31;
+  --color-brand-900: #083a27;
+  --color-brand-950: #04251a;
+
+  --color-accent-50: #fef8ea;
+  --color-accent-100: #fdeec8;
+  --color-accent-200: #fbdd92;
+  --color-accent-300: #f8c95a;
+  --color-accent-400: #f5b52e;
+  --color-accent-500: #e99a12;
+  --color-accent-700: #9a5a05;
+  --color-accent-900: #5e3606;
+
+  --color-cream: #f7f4ec;
+  --color-line: #e6e0d2;
+  --color-ink: #17201b;
+  --color-muted: #4f5a54;
+
+  --shadow-card: 0 1px 2px rgb(23 32 27 / 0.06), 0 4px 14px -4px rgb(23 32 27 / 0.1);
+  --shadow-lift: 0 2px 4px rgb(23 32 27 / 0.06), 0 12px 28px -8px rgb(23 32 27 / 0.18);
+}
+
 :root {
   color-scheme: light;
 }
@@ -11,6 +44,21 @@ html {
 }
 
 body {
-  @apply bg-stone-50 text-stone-900 antialiased;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  @apply bg-cream font-sans text-ink antialiased;
+}
+
+/* Bigger, branded focus ring for keyboard and d-pad users. */
+:focus-visible {
+  outline: 3px solid var(--color-accent-400);
+  outline-offset: 2px;
+}
+
+/* Respect phones set to reduce motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

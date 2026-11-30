@@ -1,9 +1,10 @@
 "use server";
 
+import { measure } from "@/lib/perf";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { syncReminders } from "@/lib/reminder-sync";
+import { lockAnimal, syncLockedAnimal } from "@/lib/reminder-sync";
 import { requireUser } from "@/lib/session";
 import {
   ANIMAL_TYPES,
@@ -92,7 +93,7 @@ function isDuplicateTag(e: unknown) {
   return (e as { code?: string }).code === "P2002";
 }
 
-export async function createAnimal(
+async function createAnimalImpl(
   _prev: AnimalFormState,
   formData: FormData,
 ): Promise<AnimalFormState> {
@@ -111,7 +112,7 @@ export async function createAnimal(
   redirect("/animals");
 }
 
-export async function updateAnimal(
+async function updateAnimalImpl(
   id: string,
   _prev: AnimalFormState,
   formData: FormData,
@@ -141,15 +142,18 @@ export async function updateAnimal(
 
   try {
     // Filtering by userId means a farmer can only ever change their own animals.
-    const count = await prisma.$transaction(async (tx) => {
-      const result = await tx.animal.updateMany({
-        where: { id, userId: user.id },
-        data: parsed,
-      });
-      // Reminders depend on the animal's kind and sex, so keep them in step with any change.
-      if (result.count > 0) await syncReminders(tx, id);
-      return result.count;
-    });
+    // Reminders depend only on kind, sex and events, so they are rebuilt only when kind
+    // or sex actually changed (possible only for animals without breeding history).
+    const kindOrSexChanged = current.type !== parsed.type || current.sex !== parsed.sex;
+    const count = kindOrSexChanged
+      ? await prisma.$transaction(async (tx) => {
+          const animal = await lockAnimal(tx, id, user.id);
+          if (!animal) return 0;
+          await tx.animal.update({ where: { id }, data: parsed, select: { id: true } });
+          await syncLockedAnimal(tx, { id, type: parsed.type, sex: parsed.sex });
+          return 1;
+        })
+      : (await prisma.animal.updateMany({ where: { id, userId: user.id }, data: parsed })).count;
     if (count === 0) return { error: "This animal was not found. It may have been deleted.", values };
   } catch (e) {
     if (isDuplicateTag(e)) return { error: DUPLICATE_TAG, values };
@@ -160,11 +164,30 @@ export async function updateAnimal(
   redirect(`/animals/${id}`);
 }
 
-export async function deleteAnimal(id: string): Promise<void> {
+async function deleteAnimalImpl(id: string): Promise<void> {
   const user = await requireUser();
   // Its events and reminders are deleted with it by the database.
   await prisma.animal.deleteMany({ where: { id, userId: user.id } });
   revalidatePath("/today");
   revalidatePath("/animals");
   redirect("/animals");
+}
+
+export async function createAnimal(
+  _prev: AnimalFormState,
+  formData: FormData,
+): Promise<AnimalFormState> {
+  return measure("action createAnimal", () => createAnimalImpl(_prev, formData));
+}
+
+export async function updateAnimal(
+  id: string,
+  _prev: AnimalFormState,
+  formData: FormData,
+): Promise<AnimalFormState> {
+  return measure("action updateAnimal", () => updateAnimalImpl(id, _prev, formData));
+}
+
+export async function deleteAnimal(id: string): Promise<void> {
+  return measure("action deleteAnimal", () => deleteAnimalImpl(id));
 }

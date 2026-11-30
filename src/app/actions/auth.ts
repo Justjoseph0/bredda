@@ -1,5 +1,6 @@
 "use server";
 
+import { measure } from "@/lib/perf";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { normalizeNigerianPhone } from "@/lib/phone";
@@ -17,7 +18,7 @@ const LOCK_MINUTES = 15;
 const BAD_PHONE = "Please enter a Nigerian phone number, like 0803 123 4567.";
 const BAD_PIN = "Your PIN must be exactly 4 numbers.";
 
-export async function signup(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+async function signupImpl(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const rawPhone = String(formData.get("phone") ?? "");
   const pin = String(formData.get("pin") ?? "");
   const pinAgain = String(formData.get("pinAgain") ?? "");
@@ -50,7 +51,7 @@ export async function signup(_prev: AuthFormState, formData: FormData): Promise<
   redirect("/today");
 }
 
-export async function login(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+async function loginImpl(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const rawPhone = String(formData.get("phone") ?? "");
   const pin = String(formData.get("pin") ?? "");
 
@@ -69,7 +70,7 @@ export async function login(_prev: AuthFormState, formData: FormData): Promise<A
   if (user.lockedUntil && user.lockedUntil > new Date()) {
     const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
     return {
-      error: `Too many wrong PINs. Please wait ${minutes} ${minutes === 1 ? "minute" : "minutes"} and try again.`,
+      error: `Too many wrong PINs. Please wait ${minutes} ${minutes === 1 ? "minute" : "minutes"} and try again, or tap “Forgot your PIN?”.`,
       phone: rawPhone,
     };
   }
@@ -89,7 +90,7 @@ export async function login(_prev: AuthFormState, formData: FormData): Promise<A
         },
       });
       return {
-        error: `Too many wrong PINs. Please wait ${LOCK_MINUTES} minutes and try again.`,
+        error: `Too many wrong PINs. Please wait ${LOCK_MINUTES} minutes and try again, or tap “Forgot your PIN?”.`,
         phone: rawPhone,
       };
     }
@@ -106,7 +107,19 @@ export async function login(_prev: AuthFormState, formData: FormData): Promise<A
   redirect("/today");
 }
 
-export async function logout(): Promise<void> {
+async function logoutImpl(): Promise<void> {
   await deleteSession();
   redirect("/");
+}
+
+export async function signup(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  return measure("action signup", () => signupImpl(_prev, formData));
+}
+
+export async function login(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  return measure("action login", () => loginImpl(_prev, formData));
+}
+
+export async function logout(): Promise<void> {
+  return measure("action logout", () => logoutImpl());
 }

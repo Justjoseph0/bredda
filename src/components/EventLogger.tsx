@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { logBreedingEvent } from "@/app/actions/breeding";
 import { EVENT_LABELS, type EventTypeValue } from "@/lib/breeding";
-import { errorBox, primaryButton, textInput } from "./styles";
+import { CheckIcon } from "./Icons";
+import { errorBox, primaryButton, quietButton, textInput } from "./styles";
 
 export type MaleOption = { id: string; label: string };
 
@@ -19,7 +20,7 @@ type Props = {
 };
 
 const choiceButton =
-  "flex min-h-14 items-center justify-center rounded-xl border-2 border-green-700 bg-white px-3 py-2 text-center text-lg font-semibold text-green-800 active:bg-green-50";
+  "flex min-h-14 items-center justify-center rounded-2xl border-2 border-brand-200 bg-brand-50 px-3 py-2 text-center text-lg font-bold leading-tight text-brand-900 transition-[background-color,transform] active:scale-[0.97] active:bg-brand-100";
 
 // Tap a button, then tap Save: two taps to record an event dated today.
 export function EventLogger({ animalId, animalLabel, types, males, today }: Props) {
@@ -68,8 +69,9 @@ export function EventLogger({ animalId, animalLabel, types, males, today }: Prop
           ))}
         </div>
         {saved && (
-          <p role="status" className="mt-3 text-lg font-semibold text-green-800">
-            ✓ {saved}
+          <p role="status" className="mt-3 flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-lg font-bold text-brand-800">
+            <CheckIcon className="h-5 w-5 shrink-0" />
+            {saved}
           </p>
         )}
       </div>
@@ -77,8 +79,8 @@ export function EventLogger({ animalId, animalLabel, types, males, today }: Prop
   }
 
   return (
-    <div className="space-y-4 rounded-xl border-2 border-green-700 bg-green-50 p-4">
-      <p className="text-lg font-semibold">
+    <div className="space-y-4 rounded-2xl border-2 border-brand-700 bg-brand-50/60 p-4">
+      <p className="text-lg font-extrabold text-brand-950">
         {animalLabel}: {EVENT_LABELS[open]}
       </p>
 
@@ -89,7 +91,7 @@ export function EventLogger({ animalId, animalLabel, types, males, today }: Prop
       )}
 
       <div>
-        <label htmlFor={`date-${animalId}`} className="mb-1 block text-base">
+        <label htmlFor={`date-${animalId}`} className="mb-1 block text-base font-bold">
           Date
         </label>
         <input
@@ -104,14 +106,14 @@ export function EventLogger({ animalId, animalLabel, types, males, today }: Prop
 
       {open === "SERVED" && (
         <div>
-          <label htmlFor={`sire-${animalId}`} className="mb-1 block text-base">
+          <label htmlFor={`sire-${animalId}`} className="mb-1 block text-base font-bold">
             Which male? (optional)
           </label>
           <select
             id={`sire-${animalId}`}
             value={sireId}
             onChange={(e) => setSireId(e.target.value)}
-            className={textInput}
+            className={`${textInput} text-lg`}
           >
             <option value="">Not sure / not listed</option>
             {males.map((m) => (
@@ -130,7 +132,7 @@ export function EventLogger({ animalId, animalLabel, types, males, today }: Prop
         type="button"
         onClick={() => setOpen(null)}
         disabled={pending}
-        className="h-12 w-full text-lg text-stone-700 underline"
+        className={`${quietButton} h-12`}
       >
         Cancel
       </button>

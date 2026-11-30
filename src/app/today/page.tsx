@@ -1,8 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { AppNav } from "@/components/AppNav";
+import { AnimalAvatar } from "@/components/AnimalIcon";
+import { AppShell } from "@/components/AppNav";
+import { EmptyState, ListSkeleton } from "@/components/EmptyState";
+import { CheckIcon } from "@/components/Icons";
+import { ChevronOrSpinner } from "@/components/LinkPending";
+import { card, secondaryButton } from "@/components/styles";
 import { ReminderItem } from "@/components/ReminderItem";
 import { prisma } from "@/lib/db";
+import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
 import { TYPE_LABELS, animalLabel, toIsoDate, todayInNigeria } from "@/lib/animals";
 import { formatDate } from "@/lib/breeding";
@@ -12,16 +18,17 @@ export const metadata = { title: "Today · Bredda" };
 
 export default function TodayPage() {
   return (
-    <main>
-      <AppNav current="/today" />
-      <Suspense fallback={<p className="text-center text-lg text-stone-600">Loading today’s jobs…</p>}>
-        <TodayList />
-      </Suspense>
-    </main>
+    <AppShell current="/today">
+      <main>
+        <Suspense fallback={<TodaySkeleton />}>
+          <TodayList />
+        </Suspense>
+      </main>
+    </AppShell>
   );
 }
 
-async function TodayList() {
+async function TodayListImpl() {
   const user = await requireUser();
   const today = todayInNigeria();
   const dueBy = new Date(`${today}T00:00:00Z`);
@@ -62,38 +69,45 @@ async function TodayList() {
 
   return (
     <div>
-      <h1 className="text-3xl font-bold">Today</h1>
-      <p className="mb-6 text-lg text-stone-700">
-        {dayName} ·{" "}
+      <p className="text-sm font-bold uppercase tracking-wide text-muted">{dayName}</p>
+      <h1 className="text-3xl font-extrabold tracking-tight">Today</h1>
+      <p
+        className={`mb-5 mt-3 inline-flex items-center gap-2 rounded-full px-4 py-2 text-base font-bold ${
+          openCount === 0 ? "bg-brand-50 text-brand-900" : "bg-accent-100 text-accent-900"
+        }`}
+      >
+        <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${openCount === 0 ? "bg-brand-600" : "bg-accent-500"}`} />
         {openCount === 0 ? "Nothing left to do" : `${openCount} ${openCount === 1 ? "job" : "jobs"} to do`}
       </p>
 
       {groups.size === 0 ? (
-        <div className="space-y-4 rounded-xl bg-white p-6 text-center">
-          <p className="text-xl font-semibold">Nothing to do today 👍</p>
-          <p className="text-lg text-stone-700">
-            Reminders appear here when you record heat or service on your animals.
-          </p>
-          <Link href="/animals" className="inline-block text-lg font-semibold text-green-800 underline">
-            Go to my animals
-          </Link>
-        </div>
+        <EmptyState
+          icon={<CheckIcon className="h-8 w-8" />}
+          title="Nothing to do today 👍"
+          action={
+            <Link href="/animals" className={secondaryButton}>
+              Go to my animals
+            </Link>
+          }
+        >
+          Reminders appear here when you record heat or service on your animals.
+        </EmptyState>
       ) : (
         <ul className="space-y-4">
           {[...groups.values()].map(({ animal, items }) => (
-            <li key={animal.id} className="rounded-xl border-2 border-stone-200 bg-white">
+            <li key={animal.id} className={`${card} overflow-hidden`}>
               <Link
                 href={`/animals/${animal.id}`}
-                className="flex min-h-14 items-center justify-between gap-2 border-b-2 border-stone-100 px-4 py-3 active:bg-stone-100"
+                className="flex min-h-16 items-center gap-3 border-b border-line px-4 py-3 active:bg-stone-50"
               >
-                <span className="text-xl font-bold">
-                  <span aria-hidden>{TYPE_LABELS[animal.type].emoji}</span> {animalLabel(animal)}
+                <AnimalAvatar type={animal.type} size="sm" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xl font-extrabold">{animalLabel(animal)}</span>
+                  <span className="block text-sm font-semibold text-muted">{TYPE_LABELS[animal.type].one}</span>
                 </span>
-                <span aria-hidden className="text-2xl text-stone-500">
-                  ›
-                </span>
+                <ChevronOrSpinner />
               </Link>
-              <ul className="divide-y-2 divide-stone-100 px-4">
+              <ul className="divide-y divide-line px-4">
                 {items.map((r) => {
                   const due = toIsoDate(r.dueDate);
                   const when = reminderWhen(today, due);
@@ -117,4 +131,19 @@ async function TodayList() {
       )}
     </div>
   );
+}
+
+function TodaySkeleton() {
+  return (
+    <div>
+      <span aria-hidden className="block h-4 w-40 animate-pulse rounded-full bg-stone-200" />
+      <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Today</h1>
+      <span aria-hidden className="mb-5 mt-3 block h-10 w-36 animate-pulse rounded-full bg-stone-200" />
+      <ListSkeleton label="Loading today’s jobs…" rows={2} />
+    </div>
+  );
+}
+
+function TodayList() {
+  return measure("page /today", TodayListImpl, { page: true });
 }

@@ -4,6 +4,7 @@
 // Log in with phone 08000000000 and PIN 1234.
 // Running it again deletes only this test farmer (and their animals, events and
 // reminders) and creates them fresh. Other users are never touched.
+// The test farmer gets no reminder SMS unless you run it as SEED_SMS=1 npm run seed.
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
@@ -148,7 +149,13 @@ async function main() {
     if (removed.count) console.log("Removed the previous test farmer and their data.");
 
     const user = await prisma.user.create({
-      data: { phone, pinHash: await hashPin(TEST_PIN) },
+      data: {
+        phone,
+        pinHash: await hashPin(TEST_PIN),
+        // 08000000000 may belong to a real person, so no reminder SMS unless you ask for it
+        // (SEED_SMS=1), for example to watch the daily job print messages locally.
+        reminderSmsEnabled: process.env.SEED_SMS === "1",
+      },
       select: { id: true },
     });
 

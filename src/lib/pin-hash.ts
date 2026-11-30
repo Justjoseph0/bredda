@@ -1,6 +1,6 @@
 // PIN hashing without server-only, so scripts (like the seed) hash PINs exactly as the app does.
 // App code should import from "@/lib/pin" instead.
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 
 /**
@@ -26,4 +26,19 @@ export async function hashPin(pin: string): Promise<string> {
 
 export async function verifyPin(pin: string, hash: string): Promise<boolean> {
   return bcrypt.compare(pepper(pin), hash);
+}
+
+/** PIN reset codes are stored as an HMAC keyed with the same server secret. */
+export function hashResetCode(code: string): string {
+  const secret = process.env.PIN_PEPPER;
+  if (!secret || secret.length < 16) {
+    throw new Error("PIN_PEPPER is missing or too short. See .env.example.");
+  }
+  return createHmac("sha256", secret).update(`reset:${code}`).digest("hex");
+}
+
+export function resetCodeMatches(code: string, storedHash: string): boolean {
+  const a = Buffer.from(hashResetCode(code), "hex");
+  const b = Buffer.from(storedHash, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
 }

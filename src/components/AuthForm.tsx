@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import type { AuthFormState } from "@/app/actions/auth";
-import { errorBox, label, primaryButton, textInput } from "./styles";
+import { card, errorBox, label, primaryButton, textInput, textLink } from "./styles";
 
 type Props = {
   mode: "signup" | "login";
@@ -18,7 +18,7 @@ const pinProps = {
   minLength: 4,
   required: true,
   autoComplete: "off",
-  className: `${textInput} tracking-[0.5em]`,
+  className: `${textInput} text-center text-2xl tracking-[0.6em]`,
 } as const;
 
 export function AuthForm({ mode, action }: Props) {
@@ -26,7 +26,7 @@ export function AuthForm({ mode, action }: Props) {
   const isSignup = mode === "signup";
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form action={formAction} className={`${card} space-y-6 p-5`}>
       {state?.error && (
         <p role="alert" className={errorBox}>
           {state.error}
@@ -66,13 +66,21 @@ export function AuthForm({ mode, action }: Props) {
         </div>
       )}
 
+      {!isSignup && (
+        <p className="-mt-3 text-right text-lg">
+          <Link href="/forgot-pin" className={textLink}>
+            Forgot your PIN?
+          </Link>
+        </p>
+      )}
+
       <button type="submit" disabled={pending} className={primaryButton}>
         {pending ? "Please wait…" : isSignup ? "Create account" : "Log in"}
       </button>
 
-      <p className="text-center text-lg">
+      <p className="text-center text-lg text-muted">
         {isSignup ? "Already have an account? " : "New here? "}
-        <Link href={isSignup ? "/login" : "/signup"} className="font-semibold text-green-800 underline">
+        <Link href={isSignup ? "/login" : "/signup"} className={textLink}>
           {isSignup ? "Log in" : "Create account"}
         </Link>
       </p>

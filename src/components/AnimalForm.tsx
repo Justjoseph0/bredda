@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import type { AnimalFormState, AnimalFormValues } from "@/app/actions/animals";
 import { ANIMAL_TYPES, SEXES, SEX_LABELS, TYPE_LABELS } from "@/lib/animals";
-import { errorBox, label, primaryButton, secondaryButton, textInput } from "./styles";
+import { AnimalIcon } from "./AnimalIcon";
+import { card, errorBox, label, primaryButton, quietButton, textInput } from "./styles";
 
 type Props = {
   action: (prev: AnimalFormState, formData: FormData) => Promise<AnimalFormState>;
@@ -26,7 +27,7 @@ const empty: AnimalFormValues = {
 
 // A big tappable tile that wraps a hidden radio button.
 const tile =
-  "flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-stone-300 bg-white px-3 py-3 text-center text-lg font-semibold has-[:checked]:border-green-700 has-[:checked]:bg-green-50 has-[:checked]:text-green-900 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-green-700";
+  "flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-line bg-white px-3 py-3 text-center text-lg font-bold leading-tight text-ink transition-colors has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-900 has-[:checked]:shadow-[inset_0_0_0_1px_var(--color-brand-700)] has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-accent-300";
 
 export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = "/animals" }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
@@ -34,7 +35,7 @@ export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = 
   const [ageMode, setAgeMode] = useState<"age" | "dob">(v.ageMode);
 
   return (
-    <form action={formAction} className="space-y-7">
+    <form action={formAction} className={`${card} space-y-7 p-5`}>
       {state?.error && (
         <p role="alert" className={errorBox}>
           {state.error}
@@ -47,9 +48,7 @@ export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = 
           {ANIMAL_TYPES.map((t) => (
             <label key={t} className={`${tile} flex-col`}>
               <input type="radio" name="type" value={t} defaultChecked={v.type === t} required className="sr-only" />
-              <span className="text-3xl" aria-hidden>
-                {TYPE_LABELS[t].emoji}
-              </span>
+              <AnimalIcon type={t} className="h-9 w-9" />
               {TYPE_LABELS[t].one}
             </label>
           ))}
@@ -80,7 +79,7 @@ export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = 
           Tag number
         </label>
         <input id="tagNumber" name="tagNumber" defaultValue={v.tagNumber} maxLength={30} className={textInput} />
-        <p className="mt-2 text-base text-stone-600">Fill in a name, a tag number, or both.</p>
+        <p className="mt-2 text-base text-muted">Fill in a name, a tag number, or both.</p>
       </div>
 
       <fieldset>
@@ -113,7 +112,7 @@ export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = 
         {ageMode === "age" ? (
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="ageYears" className="mb-1 block text-base">
+              <label htmlFor="ageYears" className="mb-1 block text-base font-semibold text-muted">
                 Years
               </label>
               <input
@@ -128,7 +127,7 @@ export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = 
               />
             </div>
             <div>
-              <label htmlFor="ageMonths" className="mb-1 block text-base">
+              <label htmlFor="ageMonths" className="mb-1 block text-base font-semibold text-muted">
                 Months
               </label>
               <input
@@ -145,7 +144,7 @@ export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = 
           </div>
         ) : (
           <div>
-            <label htmlFor="dateOfBirth" className="mb-1 block text-base">
+            <label htmlFor="dateOfBirth" className="mb-1 block text-base font-semibold text-muted">
               Date of birth
             </label>
             <input
@@ -163,7 +162,7 @@ export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = 
         <button type="submit" disabled={pending} className={primaryButton}>
           {pending ? "Saving…" : submitLabel}
         </button>
-        <Link href={cancelHref} className={secondaryButton}>
+        <Link href={cancelHref} className={quietButton}>
           Cancel
         </Link>
       </div>

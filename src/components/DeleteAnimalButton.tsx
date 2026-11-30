@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { dangerButton, secondaryButton } from "./styles";
+import { TrashIcon } from "./Icons";
+import { dangerButton, quietButton, secondaryButton } from "./styles";
 
 type Props = {
   animalLabel: string;
@@ -16,14 +17,19 @@ export function DeleteAnimalButton({ animalLabel, eventCount = 0, onDelete }: Pr
 
   if (!confirming) {
     return (
-      <button type="button" onClick={() => setConfirming(true)} className={`${secondaryButton} border-red-700 text-red-800`}>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className={`${secondaryButton} border-red-200 bg-transparent text-red-800 active:bg-red-50`}
+      >
+        <TrashIcon />
         Delete this animal
       </button>
     );
   }
 
   return (
-    <div className="space-y-3 rounded-xl border-2 border-red-300 bg-red-50 p-4">
+    <div className="space-y-3 rounded-3xl border-2 border-red-200 bg-red-50 p-5">
       <p className="text-lg font-semibold text-red-900">Delete {animalLabel}?{" "}
         {eventCount > 0 && `Its ${eventCount} breeding ${eventCount === 1 ? "event" : "events"} will be deleted too. `}
         This cannot be undone.</p>
@@ -35,7 +41,7 @@ export function DeleteAnimalButton({ animalLabel, eventCount = 0, onDelete }: Pr
       >
         {pending ? "Deleting…" : "Yes, delete"}
       </button>
-      <button type="button" onClick={() => setConfirming(false)} className={secondaryButton}>
+      <button type="button" onClick={() => setConfirming(false)} className={`${quietButton} bg-white`}>
         No, keep it
       </button>
     </div>
