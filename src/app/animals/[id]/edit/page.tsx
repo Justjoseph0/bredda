@@ -27,12 +27,14 @@ async function EditAnimal({ params }: { params: Promise<{ id: string }> }) {
 
   const months = ageInMonths(animal.dateOfBirth);
   const label = animal.name ?? `tag ${animal.tagNumber}`;
+  const eventCount = await prisma.breedingEvent.count({ where: { animalId: animal.id } });
 
   return (
     <div className="space-y-10">
       <AnimalForm
         action={updateAnimal.bind(null, animal.id)}
         submitLabel="Save changes"
+        cancelHref={`/animals/${animal.id}`}
         initial={{
           name: animal.name ?? "",
           tagNumber: animal.tagNumber ?? "",
@@ -44,7 +46,7 @@ async function EditAnimal({ params }: { params: Promise<{ id: string }> }) {
           ageMonths: String(months % 12),
         }}
       />
-      <DeleteAnimalButton animalLabel={label} onDelete={deleteAnimal.bind(null, animal.id)} />
+      <DeleteAnimalButton animalLabel={label} eventCount={eventCount} onDelete={deleteAnimal.bind(null, animal.id)} />
     </div>
   );
 }

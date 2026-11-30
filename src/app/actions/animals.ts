@@ -120,6 +120,24 @@ export async function updateAnimal(
   const parsed = parseAnimal(values);
   if (typeof parsed === "string") return { error: parsed, values };
 
+  const current = await prisma.animal.findFirst({
+    where: { id, userId: user.id },
+    select: {
+      type: true,
+      sex: true,
+      _count: { select: { breedingEvents: true, sireEvents: true } },
+    },
+  });
+  if (!current) return { error: "This animal was not found. It may have been deleted.", values };
+  // Breeding history depends on the animal's kind and sex, so lock them once there is history.
+  const hasHistory = current._count.breedingEvents + current._count.sireEvents > 0;
+  if (hasHistory && (current.type !== parsed.type || current.sex !== parsed.sex)) {
+    return {
+      error: "This animal has breeding history, so its kind and sex cannot be changed.",
+      values,
+    };
+  }
+
   try {
     // Filtering by userId means a farmer can only ever change their own animals.
     const result = await prisma.animal.updateMany({
@@ -132,7 +150,7 @@ export async function updateAnimal(
     throw e;
   }
   revalidatePath("/animals");
-  redirect("/animals");
+  redirect(`/animals/${id}`);
 }
 
 export async function deleteAnimal(id: string): Promise<void> {

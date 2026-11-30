@@ -70,3 +70,8 @@ export function dobFromAge(years: number, months: number, todayIso = todayInNige
 export function toIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
+
+/** "Mama Pig", or "Tag P01" when the animal has no name. */
+export function animalLabel(a: { name: string | null; tagNumber: string | null }): string {
+  return a.name ?? `Tag ${a.tagNumber}`;
+}

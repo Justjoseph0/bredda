@@ -10,6 +10,11 @@ Stack: Next.js 16 (App Router), TypeScript, Tailwind CSS 4, Prisma 7, Postgres (
 - Sign up and log in with a Nigerian phone number and a 4-digit PIN.
 - Stay logged in for a year, renewed on every visit.
 - Add, list (grouped by animal type), edit and delete animals.
+- Record breeding events on female animals: in heat, served (optionally with one of the
+  farmer's own males of the same kind), pregnancy confirmed, not pregnant, gave birth.
+- Each female shows a status (open, served, pregnant, due soon) and a due date.
+  "In heat" and "Served" take two taps from the animal list.
+- Each animal has its own page with details, status, due date and event history.
 
 ## Setup
 
@@ -57,6 +62,8 @@ Stack: Next.js 16 (App Router), TypeScript, Tailwind CSS 4, Prisma 7, Postgres (
 | PIN hashing | `src/lib/pin.ts` |
 | Phone number parsing | `src/lib/phone.ts` |
 | Animal actions | `src/app/actions/animals.ts` |
+| Breeding actions | `src/app/actions/breeding.ts` |
+| Status and due date rules | `src/lib/breeding.ts` |
 | Screens | `src/app/` |
 
 ### Security notes
@@ -73,7 +80,24 @@ Stack: Next.js 16 (App Router), TypeScript, Tailwind CSS 4, Prisma 7, Postgres (
 The app always stores a date of birth. When the farmer only knows the age, the app works out an
 approximate date and marks it as estimated, so the age shown keeps going up over time.
 
+### Breeding status
+
+Status comes from the female's latest event, newest date first:
+
+| Latest event | Status | Due date |
+| --- | --- | --- |
+| None, in heat, not pregnant, gave birth | Open | None |
+| Served | Served | Service date plus gestation |
+| Pregnancy confirmed | Pregnant | From the last service in the same cycle, if any |
+
+Served or pregnant becomes **Due soon** from 7 days before the due date, and stays that way
+until a birth or "not pregnant" is recorded. Gestation: pigs 114 days, goats 150, cattle 283.
+
+Once an animal has breeding history, its kind and sex can no longer be changed. Deleting a female
+deletes her history. Deleting a male keeps the services but removes his name from them.
+
+Every event has a `source` field, set to `MANUAL` for now, so sensor data can be added later.
+
 ## Next batches
 
-The schema has a comment in the `Animal` model showing where a `BreedingEvent` model links in,
-with a dam (mother) and an optional sire (father). Reminders and SMS will build on that.
+Reminders and SMS will build on the breeding events and due dates.

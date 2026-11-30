@@ -10,6 +10,7 @@ type Props = {
   action: (prev: AnimalFormState, formData: FormData) => Promise<AnimalFormState>;
   initial?: AnimalFormValues;
   submitLabel: string;
+  cancelHref?: string;
 };
 
 const empty: AnimalFormValues = {
@@ -27,7 +28,7 @@ const empty: AnimalFormValues = {
 const tile =
   "flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-stone-300 bg-white px-3 py-3 text-center text-lg font-semibold has-[:checked]:border-green-700 has-[:checked]:bg-green-50 has-[:checked]:text-green-900 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-green-700";
 
-export function AnimalForm({ action, initial = empty, submitLabel }: Props) {
+export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = "/animals" }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const v = state?.values ?? initial;
   const [ageMode, setAgeMode] = useState<"age" | "dob">(v.ageMode);
@@ -162,7 +163,7 @@ export function AnimalForm({ action, initial = empty, submitLabel }: Props) {
         <button type="submit" disabled={pending} className={primaryButton}>
           {pending ? "Saving…" : submitLabel}
         </button>
-        <Link href="/animals" className={secondaryButton}>
+        <Link href={cancelHref} className={secondaryButton}>
           Cancel
         </Link>
       </div>
