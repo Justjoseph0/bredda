@@ -9,7 +9,7 @@ const COLORS = {
 
 export function StatusBadge({ status }: { status: StatusResult["status"] }) {
   return (
-    <span className={`inline-block rounded-full px-3 py-1 text-base font-semibold ${COLORS[status]}`}>
+    <span className={`inline-block shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-base font-semibold ${COLORS[status]}`}>
       {STATUS_LABELS[status]}
     </span>
   );

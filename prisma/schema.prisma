@@ -65,6 +65,7 @@ model Animal {
   breedingEvents BreedingEvent[] @relation("DamEvents")
   // "Served" events where this animal was the male used.
   sireEvents     BreedingEvent[] @relation("SireEvents")
+  reminders      Reminder[]
 
   @@unique([userId, tagNumber])
   @@index([userId, type])
@@ -96,7 +97,45 @@ model BreedingEvent {
   sire      Animal?           @relation("SireEvents", fields: [sireId], references: [id], onDelete: SetNull)
   source    EventSource       @default(MANUAL)
   createdAt DateTime          @default(now())
+  reminders Reminder[]
 
   @@index([animalId, date])
   @@index([sireId])
+}
+
+enum ReminderType {
+  HEAT_CHECK
+  PREGNANCY_CHECK
+  BIRTH_DUE
+}
+
+enum ReminderStatus {
+  PENDING
+  DONE
+  CANCELLED
+}
+
+// Reminders are worked out from breeding events (see src/lib/reminders.ts) and saved
+// as rows, so a daily job can send SMS for pending reminders that are due.
+model Reminder {
+  id            String         @id @default(cuid())
+  animalId      String
+  animal        Animal         @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  type          ReminderType
+  // The day the farmer should act.
+  dueDate       DateTime       @db.Date
+  status        ReminderStatus @default(PENDING)
+  // The event this reminder was worked out from. Cleared if that event is deleted,
+  // and the reminder is then cancelled by the next sync.
+  sourceEventId String?
+  sourceEvent   BreedingEvent? @relation(fields: [sourceEventId], references: [id], onDelete: SetNull)
+  completedAt   DateTime?
+  cancelledAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  // For the daily job: pending reminders due on or before a date.
+  @@index([status, dueDate])
+  @@index([animalId, status])
+  @@index([sourceEventId])
 }

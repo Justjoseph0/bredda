@@ -47,7 +47,7 @@ export async function signup(_prev: AuthFormState, formData: FormData): Promise<
     }
     throw e;
   }
-  redirect("/animals");
+  redirect("/today");
 }
 
 export async function login(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
@@ -103,7 +103,7 @@ export async function login(_prev: AuthFormState, formData: FormData): Promise<A
     });
   }
   await createSession(user.id);
-  redirect("/animals");
+  redirect("/today");
 }
 
 export async function logout(): Promise<void> {

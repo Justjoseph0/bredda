@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { primaryButton, secondaryButton } from "@/components/styles";
 
-// Logged-in visitors are sent straight to /animals by proxy.ts.
+// Logged-in visitors are sent straight to /today by proxy.ts.
 export default function Home() {
   return (
     <main className="flex min-h-[80dvh] flex-col justify-center gap-10">

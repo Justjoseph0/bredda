@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { syncReminders } from "@/lib/reminder-sync";
 import { requireUser } from "@/lib/session";
 import { todayInNigeria, toIsoDate } from "@/lib/animals";
 import { EVENT_TYPES, type EventTypeValue } from "@/lib/breeding";
@@ -16,6 +17,7 @@ export type LogEventInput = {
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 function refresh(animalId: string) {
+  revalidatePath("/today");
   revalidatePath("/animals");
   revalidatePath(`/animals/${animalId}`);
 }
@@ -55,14 +57,17 @@ export async function logBreedingEvent(input: LogEventInput): Promise<ActionResu
     sireId = sire.id;
   }
 
-  await prisma.breedingEvent.create({
-    data: {
-      animalId: animal.id,
-      type,
-      date: new Date(`${input.date}T00:00:00Z`),
-      sireId,
-      source: "MANUAL",
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.breedingEvent.create({
+      data: {
+        animalId: animal.id,
+        type,
+        date: new Date(`${input.date}T00:00:00Z`),
+        sireId,
+        source: "MANUAL",
+      },
+    });
+    await syncReminders(tx, animal.id);
   });
   refresh(animal.id);
   return { ok: true };
@@ -77,7 +82,11 @@ export async function deleteBreedingEvent(eventId: string): Promise<ActionResult
   });
   if (!event) return { ok: false, error: "This event was not found. It may already be deleted." };
 
-  await prisma.breedingEvent.delete({ where: { id: event.id } });
+  await prisma.$transaction(async (tx) => {
+    await tx.breedingEvent.delete({ where: { id: event.id } });
+    // Reminders from the deleted event are cancelled, and earlier events take over again.
+    await syncReminders(tx, event.animalId);
+  });
   refresh(event.animalId);
   return { ok: true };
 }

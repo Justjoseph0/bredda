@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { logout } from "@/app/actions/auth";
+import { AppNav } from "@/components/AppNav";
 import { EventLogger } from "@/components/EventLogger";
 import { DueDate, StatusBadge } from "@/components/StatusBadge";
 import { primaryButton } from "@/components/styles";
@@ -14,6 +15,7 @@ export const metadata = { title: "My animals · Bredda" };
 export default function AnimalsPage() {
   return (
     <main>
+      <AppNav current="/animals" />
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-3xl font-bold">My animals</h1>
         <form action={logout}>

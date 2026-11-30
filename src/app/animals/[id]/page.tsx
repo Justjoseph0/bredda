@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DeleteEventButton } from "@/components/DeleteEventButton";
 import { EventLogger } from "@/components/EventLogger";
+import { ReminderItem } from "@/components/ReminderItem";
 import { DueDate, StatusBadge } from "@/components/StatusBadge";
 import { secondaryButton } from "@/components/styles";
 import { prisma } from "@/lib/db";
@@ -23,6 +24,7 @@ import {
   relativeDays,
   sortNewestFirst,
 } from "@/lib/breeding";
+import { REMINDER_LABELS, birthDateFor, reminderWhen } from "@/lib/reminders";
 
 export const metadata = { title: "Animal · Bredda" };
 
@@ -52,6 +54,11 @@ async function AnimalDetails({ params }: { params: Promise<{ id: string }> }) {
           createdAt: true,
           sire: { select: { name: true, tagNumber: true } },
         },
+      },
+      reminders: {
+        where: { status: "PENDING" },
+        orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
+        select: { id: true, type: true, dueDate: true },
       },
     },
   });
@@ -112,6 +119,34 @@ async function AnimalDetails({ params }: { params: Promise<{ id: string }> }) {
 
       {isFemale ? (
         <>
+          <section>
+            <h2 className="mb-3 text-2xl font-bold">Coming up</h2>
+            {animal.reminders.length === 0 ? (
+              <p className="rounded-xl bg-white p-4 text-lg text-stone-700">No reminders.</p>
+            ) : (
+              <ul className="divide-y-2 divide-stone-100 rounded-xl border-2 border-stone-200 bg-white px-4">
+                {animal.reminders.map((r) => {
+                  const due = toIsoDate(r.dueDate);
+                  const when = reminderWhen(today, due);
+                  return (
+                    <ReminderItem
+                      key={r.id}
+                      id={r.id}
+                      label={REMINDER_LABELS[r.type]}
+                      when={when.text}
+                      late={when.late}
+                      detail={
+                        r.type === "BIRTH_DUE" ? `Birth expected ${formatDate(birthDateFor(due))}` : undefined
+                      }
+                      done={false}
+                      canComplete={due <= today}
+                    />
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
           <section>
             <h2 className="mb-3 text-2xl font-bold">What happened?</h2>
             <EventLogger
