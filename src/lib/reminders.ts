@@ -99,6 +99,30 @@ export function asksAboutBirth(
   );
 }
 
+/**
+ * The day a job counts from when saying how late it is. For "Has she given birth?" that
+ * is her expected birth date, not the earlier "Get ready for birth" date.
+ */
+export function jobDate(
+  type: ReminderTypeValue,
+  dueIso: string,
+  animalType: AnimalTypeValue,
+  todayIso: string,
+): string {
+  return isBirthOverdue(type, dueIso, animalType, todayIso) ? birthDateFor(dueIso, animalType) : dueIso;
+}
+
+/** Jobs are shown in red only when more than this many days late. */
+export const RED_AFTER_DAYS_LATE = 3;
+
+/** Days late (0 when due today or later), "25 days late" / "Due today" / "in 5 days" style text. */
+export function lateness(todayIso: string, jobIso: string): { days: number; text: string } {
+  const d = daysBetween(jobIso, todayIso);
+  if (d > 0) return { days: d, text: `${d} ${d === 1 ? "day" : "days"} late` };
+  if (d === 0) return { days: 0, text: "Due today" };
+  return { days: 0, text: d === -1 ? "tomorrow" : `in ${-d} days` };
+}
+
 /** What the job is called on screen: "Has she given birth?" once the birth is overdue. */
 export function reminderLabel(
   type: ReminderTypeValue,

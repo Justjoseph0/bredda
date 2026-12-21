@@ -13,8 +13,11 @@ import { requireUser } from "@/lib/session";
 import { TYPE_LABELS, animalLabel, toIsoDate, todayInNigeria, type AnimalTypeValue } from "@/lib/animals";
 import { EVENT_LABELS, addDays, computeStatus, daysBetween, formatDate, type EventTypeValue } from "@/lib/breeding";
 import {
+  RED_AFTER_DAYS_LATE,
   REMINDER_LABELS,
   asksAboutBirth,
+  jobDate,
+  lateness,
   birthDateFor,
   isBirthOverdue,
   reminderLabel,
@@ -129,14 +132,19 @@ async function TodayListImpl() {
   // "Not yet" on a birth hides that job until tomorrow; it is listed with today's answers.
   const isSnoozed = (r: (typeof reminders)[number]) =>
     isOpen(r) && r.snoozedUntil !== null && toIsoDate(r.snoozedUntil) > today;
-  // Oldest due date first, so the most overdue job is the one at the top.
-  const open = reminders.filter((r) => isOpen(r) && !isSnoozed(r));
+  // Most overdue first (by the job's date: her expected birth date for "Has she given
+  // birth?"), so the most urgent job is the one at the top.
+  const open = reminders
+    .filter((r) => isOpen(r) && !isSnoozed(r))
+    .map((r, i) => ({ r, i, at: jobDateOf(r, today) }))
+    .sort((a, b) => a.at.localeCompare(b.at) || a.i - b.i)
+    .map(({ r }) => r);
   const answered = [
     ...reminders.filter(isSnoozed),
     ...reminders.filter((r) => r.status === "DONE" && !isOpen(r) && r.completedAt !== null && r.completedAt >= startOfToday),
   ];
   const [first, ...rest] = open;
-  const lateCount = open.filter((r) => toIsoDate(r.dueDate) < today).length;
+  const lateCount = open.filter((r) => jobDateOf(r, today) < today).length;
 
   const dayName = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
@@ -244,14 +252,17 @@ type TodayReminder = {
   animal: AnimalRef;
 };
 
-/** Rows only turn red when a job is more than this many days late. */
-const RED_AFTER_DAYS_LATE = 3;
+/**
+ * "3 days late", "1 day late" or "Due today", counted from the job's date: for
+ * "Has she given birth?" that is her expected birth date.
+ */
+function howLate(r: Pick<TodayReminder, "type" | "dueDate" | "animal">, today: string) {
+  const l = lateness(today, jobDateOf(r, today));
+  return { ...l, late: l.days > 0 };
+}
 
-/** "3 days late", "1 day late" or "Due today". */
-function lateness(today: string, dueDate: Date): { text: string; late: boolean; days: number } {
-  const days = daysBetween(toIsoDate(dueDate), today);
-  if (days <= 0) return { text: "Due today", late: false, days: 0 };
-  return { text: `${days} ${days === 1 ? "day" : "days"} late`, late: true, days };
+function jobDateOf(r: Pick<TodayReminder, "type" | "dueDate" | "animal">, today: string): string {
+  return jobDate(r.type, toIsoDate(r.dueDate), r.animal.type, today);
 }
 
 function labelOf(r: Pick<TodayReminder, "type" | "dueDate" | "animal">, today: string): string {
@@ -270,7 +281,7 @@ function birthLine(r: Pick<TodayReminder, "type" | "dueDate" | "animal">): strin
 
 /** The most urgent job, big at the top: red when late, amber when due today. */
 function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: string }) {
-  const when = lateness(today, r.dueDate);
+  const when = howLate(r, today);
   const extra = birthLine(r);
   return (
     <section
@@ -332,7 +343,7 @@ function TaskRow({
 }) {
   const done = !open;
   const answered = done || snoozed;
-  const when = lateness(today, r.dueDate);
+  const when = howLate(r, today);
   return (
     <li className="flex flex-wrap items-center gap-3 py-3">
       <Link href={`/animals/${r.animal.id}`} className="min-w-0 flex-1 active:opacity-70">

@@ -1,20 +1,17 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { logout } from "@/app/actions/auth";
-import { AnimalAvatar, AnimalIcon } from "@/components/AnimalIcon";
+import { AnimalIcon } from "@/components/AnimalIcon";
 import { AppShell } from "@/components/AppNav";
 import { ListSkeleton, NextStep } from "@/components/EmptyState";
-import { CalendarIcon, ClockIcon, HerdIcon, PlusIcon } from "@/components/Icons";
-import { LinkPendingOverlay, LinkSpinner, SubmitButton } from "@/components/LinkPending";
-import { EventLogger } from "@/components/EventLogger";
-import { StatusBadge, daysToGo } from "@/components/StatusBadge";
-import { primaryButton } from "@/components/styles";
+import { HerdIcon, PlusIcon } from "@/components/Icons";
+import { LinkPendingOverlay } from "@/components/LinkPending";
+import { StatusBadge } from "@/components/StatusBadge";
 import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
-import { ANIMAL_TYPES, SEX_LABELS, TYPE_LABELS, animalLabel, formatAge, toIsoDate, todayInNigeria } from "@/lib/animals";
-import { computeStatus, formatDate, relativeDays } from "@/lib/breeding";
-import { asksAboutBirth, reminderLabel, reminderWhen } from "@/lib/reminders";
+import { ANIMAL_TYPES, TYPE_LABELS, toIsoDate, todayInNigeria } from "@/lib/animals";
+import { STATUS_LABELS, computeStatus, formatDate, type StatusResult } from "@/lib/breeding";
+import { RED_AFTER_DAYS_LATE, asksAboutBirth, jobDate, lateness, reminderLabel } from "@/lib/reminders";
 
 export const metadata = { title: "My animals · Bredda" };
 
@@ -22,30 +19,28 @@ export default function AnimalsPage() {
   return (
     <AppShell current="/animals">
       <main>
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <h1 className="text-4xl font-extrabold tracking-tight">My animals</h1>
-          <form action={logout}>
-            <SubmitButton
-              pendingLabel="Logging out…"
-              className="h-11 rounded-full px-4 text-base font-bold text-muted ring-1 ring-line active:bg-black/5"
-            >
-              Log out
-            </SubmitButton>
-          </form>
-        </div>
-
-        <Link href="/animals/new" className={`${primaryButton} mb-8`}>
-          <PlusIcon className="h-6 w-6" />
-          Add animal
-          <LinkSpinner className="-mr-7" />
-        </Link>
-
-        <Suspense fallback={<ListSkeleton label="Loading your animals…" rows={4} />}>
+        {/* Add is in the bottom bar, Log out is in Settings. */}
+        <h1 className="mb-4 text-4xl font-extrabold tracking-tight">My animals</h1>
+        <Suspense fallback={<ListSkeleton label="Loading your animals…" rows={6} />}>
           <AnimalList />
         </Suspense>
       </main>
     </AppShell>
   );
+}
+
+type Job = { text: string; daysLate: number };
+
+/** "Check for heat, 25 days late"; "Has she given birth? 17 days late". */
+function jobLine(label: string, when: string): string {
+  return label.endsWith("?") ? `${label} ${when}` : `${label}, ${when}`;
+}
+
+/** Shown under her name when she has no job. */
+function statusLine(status: StatusResult | null): string {
+  if (!status) return "Male · no jobs";
+  if (status.dueDate) return `${STATUS_LABELS[status.status]}, due ${formatDate(status.dueDate)}`;
+  return `${STATUS_LABELS[status.status]} · no jobs`;
 }
 
 async function AnimalListImpl() {
@@ -60,16 +55,14 @@ async function AnimalListImpl() {
       tagNumber: true,
       type: true,
       sex: true,
-      dateOfBirth: true,
-      dobIsEstimated: true,
       // The latest events are enough to work out the current status.
       breedingEvents: {
         select: { type: true, date: true, createdAt: true },
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
         take: 20,
       },
-      // Her next job, shown on the row. A done "Get ready for birth" counts again once
-      // her birth is overdue ("Has she given birth?").
+      // Her next job. A done "Get ready for birth" counts again once her birth is
+      // overdue ("Has she given birth?").
       reminders: {
         where: { OR: [{ status: "PENDING" }, { type: "BIRTH_DUE", status: "DONE", resultEventId: null }] },
         orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
@@ -96,96 +89,79 @@ async function AnimalListImpl() {
     );
   }
 
+  const rows = animals.map((a) => {
+    const status = a.sex === "FEMALE" ? computeStatus(a.breedingEvents, a.type, today) : null;
+    // Her soonest job, counted from the expected birth date for "Has she given birth?".
+    const job = a.reminders
+      .filter(
+        (r) =>
+          r.status === "PENDING" ||
+          (status !== null &&
+            asksAboutBirth(
+              { type: r.type, status: r.status, dueDate: toIsoDate(r.dueDate), resultEventId: r.resultEventId },
+              status,
+              a.type,
+              today,
+            )),
+      )
+      .map((r) => {
+        const due = toIsoDate(r.dueDate);
+        return { r, due, at: jobDate(r.type, due, a.type, today) };
+      })
+      .sort((x, y) => x.at.localeCompare(y.at))[0];
+    let next: Job | null = null;
+    if (job) {
+      const l = lateness(today, job.at);
+      const when = l.days === 0 && job.at === today ? "due today" : l.text;
+      next = { text: jobLine(reminderLabel(job.r.type, job.due, a.type, today), when), daysLate: l.days };
+    }
+    return { a, status, next };
+  });
+
   return (
-    <div className="space-y-9">
+    <div className="space-y-7">
       {ANIMAL_TYPES.map((type) => {
-        const group = animals.filter((a) => a.type === type);
+        // Animals with late jobs first, the latest at the top; then by name.
+        const group = rows
+          .filter((row) => row.a.type === type)
+          .sort((x, y) => (y.next?.daysLate ?? 0) - (x.next?.daysLate ?? 0));
         if (group.length === 0) return null;
-        const males = group
-          .filter((a) => a.sex === "MALE")
-          .map((a) => ({ id: a.id, label: animalLabel(a) }));
         return (
           <section key={type}>
-            <h2 className="mb-2 flex items-center gap-2 text-2xl font-extrabold tracking-tight">
-              <AnimalIcon type={type} className="h-7 w-7 text-brand-700" />
+            <h2 className="mb-1 flex items-center gap-2 text-xl font-extrabold tracking-tight">
+              <AnimalIcon type={type} className="h-6 w-6 text-brand-700" />
               {TYPE_LABELS[type].many}
               <span className="text-muted">({group.length})</span>
             </h2>
             <ul className="divide-y-2 divide-line border-y-2 border-line">
-              {group.map((a) => {
-                const isFemale = a.sex === "FEMALE";
-                const status = isFemale ? computeStatus(a.breedingEvents, a.type, today) : null;
-                const next = a.reminders.find(
-                  (r) =>
-                    r.status === "PENDING" ||
-                    (status !== null &&
-                      asksAboutBirth(
-                        { type: r.type, status: r.status, dueDate: toIsoDate(r.dueDate), resultEventId: r.resultEventId },
-                        status,
-                        a.type,
-                        today,
-                      )),
-                );
-                const nextDue = next ? toIsoDate(next.dueDate) : null;
-                const nextLate = nextDue !== null && nextDue < today;
-                return (
-                  <li key={a.id} className="py-4">
-                    <Link href={`/animals/${a.id}`} className="relative flex items-start gap-3 rounded-2xl active:bg-black/5">
-                      <LinkPendingOverlay />
-                      <AnimalAvatar type={a.type} size="lg" />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-start justify-between gap-2">
-                          <span className="min-w-0 break-words text-2xl font-extrabold leading-tight">
-                            {animalLabel(a)}
-                          </span>
-                          {status && <StatusBadge status={status.status} dueDate={status.dueDate} today={today} />}
+              {group.map(({ a, status, next }) => (
+                <li key={a.id}>
+                  <Link
+                    href={`/animals/${a.id}`}
+                    className="relative flex min-h-[4.5rem] items-center gap-3 py-2.5 active:bg-black/5"
+                  >
+                    <LinkPendingOverlay />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline gap-2">
+                        <span className="truncate text-xl font-extrabold leading-tight">
+                          {a.name ?? `Tag ${a.tagNumber}`}
                         </span>
-                        <span className="mt-0.5 block text-base font-semibold text-muted">
-                          {a.name && a.tagNumber && <>Tag {a.tagNumber} · </>}
-                          {SEX_LABELS[a.sex]} · {formatAge(a.dateOfBirth, a.dobIsEstimated)}
-                        </span>
-                        {next && nextDue && (
-                          <span
-                            className={`mt-2 flex items-start gap-1.5 text-lg font-bold ${
-                              nextLate ? "text-red-800" : "text-ink"
-                            }`}
-                          >
-                            <ClockIcon className="mt-1 h-5 w-5 shrink-0" />
-                            <span>
-                              Next: {reminderLabel(next.type, nextDue, a.type, today)}
-                              <span className="block font-semibold">
-                                {nextLate
-                                  ? reminderWhen(today, nextDue).text
-                                  : `${formatDate(nextDue)} · ${relativeDays(today, nextDue)}`}
-                              </span>
-                            </span>
-                          </span>
-                        )}
-                        {status?.dueDate && (
-                          <span className="mt-1 flex items-start gap-1.5 text-lg font-bold text-ink">
-                            <CalendarIcon className="mt-1 h-5 w-5 shrink-0" />
-                            <span>
-                              Birth due {formatDate(status.dueDate)}
-                              <span className="block font-semibold">{daysToGo(today, status.dueDate)}</span>
-                            </span>
-                          </span>
+                        {a.name && a.tagNumber && (
+                          <span className="shrink-0 text-base font-semibold text-muted">Tag {a.tagNumber}</span>
                         )}
                       </span>
-                    </Link>
-                    {isFemale && (
-                      <div className="mt-3">
-                        <EventLogger
-                          animalId={a.id}
-                          animalLabel={animalLabel(a)}
-                          types={["IN_HEAT", "SERVED"]}
-                          males={males}
-                          today={today}
-                        />
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
+                      <span
+                        className={`block text-base font-semibold leading-snug ${
+                          next && next.daysLate > RED_AFTER_DAYS_LATE ? "text-red-800" : "text-muted"
+                        }`}
+                      >
+                        {next ? next.text : statusLine(status)}
+                      </span>
+                    </span>
+                    {status && <StatusBadge status={status.status} dueDate={status.dueDate} today={today} />}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </section>
         );

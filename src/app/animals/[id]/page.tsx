@@ -29,7 +29,17 @@ import {
   relativeDays,
   sortNewestFirst,
 } from "@/lib/breeding";
-import { asksAboutBirth, birthDateFor, isBirthOverdue, reminderLabel, reminderWhen, serviceDateFor } from "@/lib/reminders";
+import {
+  RED_AFTER_DAYS_LATE,
+  asksAboutBirth,
+  birthDateFor,
+  isBirthOverdue,
+  jobDate,
+  lateness,
+  reminderLabel,
+  reminderWhen,
+  serviceDateFor,
+} from "@/lib/reminders";
 
 export const metadata = { title: "Animal · Bredda" };
 
@@ -162,7 +172,9 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
               <ul className="divide-y-2 divide-line border-y-2 border-line">
                 {jobs.map((r) => {
                   const due = toIsoDate(r.dueDate);
-                  const when = reminderWhen(today, due);
+                  // Counted from her expected birth date for "Has she given birth?".
+                  const at = jobDate(r.type, due, animal.type, today);
+                  const when = reminderWhen(today, at);
                   return (
                     <ReminderItem
                       key={r.id}
@@ -173,7 +185,7 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
                       birthMin={serviceDateFor(due, animal.type)}
                       today={today}
                       when={when.text}
-                      late={when.late}
+                      late={lateness(today, at).days > RED_AFTER_DAYS_LATE}
                       detail={
                         r.type === "BIRTH_DUE" ? `Birth expected ${formatDate(birthDateFor(due, animal.type))}` : undefined
                       }
