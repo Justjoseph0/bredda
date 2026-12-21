@@ -14,7 +14,7 @@ import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
 import { ANIMAL_TYPES, SEX_LABELS, TYPE_LABELS, animalLabel, formatAge, toIsoDate, todayInNigeria } from "@/lib/animals";
 import { computeStatus, formatDate, relativeDays } from "@/lib/breeding";
-import { REMINDER_LABELS, reminderWhen } from "@/lib/reminders";
+import { reminderLabel, reminderWhen } from "@/lib/reminders";
 
 export const metadata = { title: "My animals · Bredda" };
 
@@ -141,7 +141,7 @@ async function AnimalListImpl() {
                           >
                             <ClockIcon className="mt-1 h-5 w-5 shrink-0" />
                             <span>
-                              Next: {REMINDER_LABELS[next.type]}
+                              Next: {reminderLabel(next.type, nextDue, a.type, today)}
                               <span className="block font-semibold">
                                 {nextLate
                                   ? reminderWhen(today, nextDue).text

@@ -18,7 +18,7 @@ export const REMINDER_LABELS: Record<ReminderTypeValue, string> = {
   BIRTH_DUE: "Get ready for birth",
 };
 
-export type ReminderAnswer = "YES" | "NO" | "NOT_SURE";
+export type ReminderAnswer = "YES" | "NO" | "NOT_SURE" | "NOT_YET";
 
 export type ReminderQuestion = {
   question: string;
@@ -47,8 +47,46 @@ export const REMINDER_QUESTIONS: Partial<Record<ReminderTypeValue, ReminderQuest
   },
 };
 
-/** The event an answer records (dated today), or null when it only marks the job done. */
+/**
+ * Once the expected birth date has passed, "Get ready for birth" becomes this question.
+ * Yes records the birth on the date the farmer picks; Not yet asks again tomorrow.
+ */
+export const BIRTH_QUESTION: ReminderQuestion = {
+  question: "Has she given birth?",
+  answers: [
+    { answer: "YES", label: "Yes" },
+    { answer: "NOT_YET", label: "Not yet" },
+  ],
+};
+
+/** True for a "Get ready for birth" reminder whose expected birth date is before today. */
+export function isBirthOverdue(
+  type: ReminderTypeValue,
+  dueIso: string,
+  animalType: AnimalTypeValue,
+  todayIso: string,
+): boolean {
+  return type === "BIRTH_DUE" && birthDateFor(dueIso, animalType) < todayIso;
+}
+
+/** What the job is called on screen: "Has she given birth?" once the birth is overdue. */
+export function reminderLabel(
+  type: ReminderTypeValue,
+  dueIso: string,
+  animalType: AnimalTypeValue,
+  todayIso: string,
+): string {
+  return isBirthOverdue(type, dueIso, animalType, todayIso) ? BIRTH_QUESTION.question : REMINDER_LABELS[type];
+}
+
+/** The question asked when the job is marked done, if any. */
+export function questionFor(type: ReminderTypeValue, birthOverdue: boolean): ReminderQuestion | undefined {
+  return birthOverdue ? BIRTH_QUESTION : REMINDER_QUESTIONS[type];
+}
+
+/** The event an answer records, or null when it only marks the job done. */
 export function eventForAnswer(type: ReminderTypeValue, answer: ReminderAnswer): EventTypeValue | null {
+  if (type === "BIRTH_DUE" && answer === "YES") return "GAVE_BIRTH";
   if (type === "HEAT_CHECK" && answer === "YES") return "IN_HEAT";
   if (type === "PREGNANCY_CHECK" && answer === "YES") return "PREGNANCY_CONFIRMED";
   if (type === "PREGNANCY_CHECK" && answer === "NO") return "NOT_PREGNANT";

@@ -4,6 +4,7 @@ import { AnimalAvatar } from "@/components/AnimalIcon";
 import { AppShell } from "@/components/AppNav";
 import { DoneButton } from "@/components/DoneButton";
 import { NextStep } from "@/components/EmptyState";
+import { ShowMore } from "@/components/ShowMore";
 import { CheckIcon, ClockIcon, PlusIcon } from "@/components/Icons";
 import { ChevronOrSpinner } from "@/components/LinkPending";
 import { prisma } from "@/lib/db";
@@ -11,7 +12,7 @@ import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
 import { TYPE_LABELS, animalLabel, toIsoDate, todayInNigeria, type AnimalTypeValue } from "@/lib/animals";
 import { EVENT_LABELS, addDays, daysBetween, formatDate, type EventTypeValue } from "@/lib/breeding";
-import { REMINDER_LABELS, birthDateFor, type ReminderTypeValue } from "@/lib/reminders";
+import { REMINDER_LABELS, birthDateFor, isBirthOverdue, reminderLabel, type ReminderTypeValue } from "@/lib/reminders";
 
 export const metadata = { title: "Today · Bredda" };
 
@@ -63,6 +64,7 @@ async function TodayListImpl() {
         type: true,
         dueDate: true,
         status: true,
+        snoozedUntil: true,
         resultEvent: { select: { type: true } },
         animal: { select: { id: true, name: true, tagNumber: true, type: true } },
       },
@@ -82,9 +84,13 @@ async function TodayListImpl() {
   const upcoming = nextWeek.length > 0 ? nextWeek : nextOne ? [nextOne] : [];
 
   // Oldest due date first, so the most overdue job is the one at the top.
-  const open = reminders.filter((r) => r.status === "PENDING");
-  const doneToday = reminders.filter((r) => r.status === "DONE");
+  // "Not yet" on a birth hides that job until tomorrow; it is listed with today's answers.
+  const isSnoozed = (r: (typeof reminders)[number]) =>
+    r.status === "PENDING" && r.snoozedUntil !== null && toIsoDate(r.snoozedUntil) > today;
+  const open = reminders.filter((r) => r.status === "PENDING" && !isSnoozed(r));
+  const answered = [...reminders.filter(isSnoozed), ...reminders.filter((r) => r.status === "DONE")];
   const [first, ...rest] = open;
+  const lateCount = open.filter((r) => toIsoDate(r.dueDate) < today).length;
 
   const dayName = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
@@ -99,7 +105,7 @@ async function TodayListImpl() {
       <h1 className="mb-5 text-4xl font-extrabold tracking-tight">
         {open.length === 0
           ? "Today"
-          : `${open.length} ${open.length === 1 ? "job" : "jobs"} today`}
+          : `${open.length} ${open.length === 1 ? "job" : "jobs"}${lateCount > 0 ? `, ${lateCount} late` : " today"}`}
       </h1>
 
       {first ? (
@@ -120,7 +126,7 @@ async function TodayListImpl() {
       ) : (
         <NextStep
           icon={<CheckIcon className="h-7 w-7" />}
-          title={doneToday.length > 0 ? "All done for today" : "Nothing to do today"}
+          title={answered.length > 0 ? "All done for today" : "Nothing to do today"}
           text={
             upcoming.length > 0
               ? "Your next job is below."
@@ -131,19 +137,16 @@ async function TodayListImpl() {
         />
       )}
 
-      {(rest.length > 0 || doneToday.length > 0) && (
+      {(rest.length > 0 || answered.length > 0) && (
         <section className="mt-9">
           <h2 className="mb-2 text-2xl font-extrabold tracking-tight">
             {first ? "Also today" : "Done today"}
           </h2>
-          <ul className="divide-y-2 divide-line border-y-2 border-line">
-            {rest.map((r) => (
-              <TaskRow key={r.id} reminder={r} today={today} />
+          <ShowMore first={3} className="divide-y divide-line border-y border-line">
+            {[...rest, ...answered].map((r) => (
+              <TaskRow key={r.id} reminder={r} today={today} snoozed={isSnoozed(r)} />
             ))}
-            {doneToday.map((r) => (
-              <TaskRow key={r.id} reminder={r} today={today} />
-            ))}
-          </ul>
+          </ShowMore>
         </section>
       )}
 
@@ -189,16 +192,28 @@ type TodayReminder = {
   type: ReminderTypeValue;
   dueDate: Date;
   status: string;
+  snoozedUntil: Date | null;
   /** The event the farmer's answer recorded, if any. */
   resultEvent: { type: EventTypeValue } | null;
   animal: AnimalRef;
 };
 
+/** Rows only turn red when a job is more than this many days late. */
+const RED_AFTER_DAYS_LATE = 3;
+
 /** "3 days late", "1 day late" or "Due today". */
-function lateness(today: string, dueDate: Date): { text: string; late: boolean } {
-  const late = daysBetween(toIsoDate(dueDate), today);
-  if (late <= 0) return { text: "Due today", late: false };
-  return { text: `${late} ${late === 1 ? "day" : "days"} late`, late: true };
+function lateness(today: string, dueDate: Date): { text: string; late: boolean; days: number } {
+  const days = daysBetween(toIsoDate(dueDate), today);
+  if (days <= 0) return { text: "Due today", late: false, days: 0 };
+  return { text: `${days} ${days === 1 ? "day" : "days"} late`, late: true, days };
+}
+
+function labelOf(r: Pick<TodayReminder, "type" | "dueDate" | "animal">, today: string): string {
+  return reminderLabel(r.type, toIsoDate(r.dueDate), r.animal.type, today);
+}
+
+function birthOverdue(r: Pick<TodayReminder, "type" | "dueDate" | "animal">, today: string): boolean {
+  return isBirthOverdue(r.type, toIsoDate(r.dueDate), r.animal.type, today);
 }
 
 function birthLine(r: Pick<TodayReminder, "type" | "dueDate" | "animal">): string | null {
@@ -227,7 +242,7 @@ function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: stri
           {when.text}
         </span>
       </div>
-      <p className="mt-4 text-3xl font-extrabold leading-tight">{REMINDER_LABELS[r.type]}</p>
+      <p className="mt-4 text-3xl font-extrabold leading-tight">{labelOf(r, today)}</p>
       <Link
         href={`/animals/${r.animal.id}`}
         className="mt-2 flex min-h-12 items-center gap-2 text-2xl font-bold active:opacity-70"
@@ -239,43 +254,55 @@ function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: stri
       </Link>
       {extra && <p className="mt-1 text-lg font-semibold">{extra}</p>}
       <div className="mt-5">
-        <DoneButton id={r.id} type={r.type} done={false} variant="hero" />
+        <DoneButton
+          id={r.id}
+          type={r.type}
+          done={false}
+          birthOverdue={birthOverdue(r, today)}
+          today={today}
+          variant="hero"
+        />
       </div>
     </section>
   );
 }
 
-/** One job in "Also today": animal, what to do, how late, and Done (or Undo once done). */
-function TaskRow({ reminder: r, today }: { reminder: TodayReminder; today: string }) {
+/**
+ * One job in "Also today": animal, what to do, how late, and a small Done (or Undo once
+ * answered). Kept quiet: grey text, red only when more than 3 days late.
+ */
+function TaskRow({ reminder: r, today, snoozed }: { reminder: TodayReminder; today: string; snoozed: boolean }) {
   const done = r.status === "DONE";
+  const answered = done || snoozed;
   const when = lateness(today, r.dueDate);
-  const extra = birthLine(r);
   return (
-    <li className="flex flex-wrap items-center gap-3 py-4">
+    <li className="flex flex-wrap items-center gap-3 py-3">
       <Link href={`/animals/${r.animal.id}`} className="min-w-0 flex-1 active:opacity-70">
-        <span className={`block truncate text-xl font-extrabold ${done ? "text-muted" : ""}`}>
+        <span className={`block truncate text-xl font-extrabold ${answered ? "text-muted" : "text-ink"}`}>
           {animalLabel(r.animal)}
         </span>
-        <span className={`block text-lg font-semibold ${done ? "text-muted line-through decoration-2" : "text-ink"}`}>
-          {REMINDER_LABELS[r.type]}
+        <span className={`block text-lg font-medium ${done ? "text-muted line-through decoration-2" : "text-ink"}`}>
+          {labelOf(r, today)}
         </span>
-        {done ? (
-          <span className="mt-1 inline-flex items-center gap-1.5 text-base font-bold text-brand-700">
-            <CheckIcon className="h-4 w-4" />
-            {r.resultEvent ? `Done · recorded “${EVENT_LABELS[r.resultEvent.type]}”` : "Done"}
-          </span>
-        ) : (
-          <span
-            className={`mt-1 inline-flex items-center gap-1.5 text-base font-extrabold ${
-              when.late ? "text-red-800" : "text-accent-900"
-            }`}
-          >
-            <ClockIcon className="h-4 w-4" /> {when.text}
-          </span>
-        )}
-        {extra && !done && <span className="block text-base font-medium text-muted">{extra}</span>}
+        <span
+          className={`block text-base ${
+            answered
+              ? "font-semibold text-muted"
+              : when.days > RED_AFTER_DAYS_LATE
+                ? "font-bold text-red-800"
+                : "font-medium text-muted"
+          }`}
+        >
+          {done
+            ? r.resultEvent
+              ? `Done · recorded “${EVENT_LABELS[r.resultEvent.type]}”`
+              : "Done"
+            : snoozed
+              ? "Not yet · asking again tomorrow"
+              : when.text}
+        </span>
       </Link>
-      <DoneButton id={r.id} type={r.type} done={done} />
+      <DoneButton id={r.id} type={r.type} done={answered} birthOverdue={birthOverdue(r, today)} today={today} />
     </li>
   );
 }

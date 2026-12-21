@@ -50,6 +50,8 @@ export type LockedReminder = LockedAnimal & {
   reminderType: ReminderTypeValue;
   /** The event recorded by answering this reminder, if any. */
   resultEventId: string | null;
+  /** Set when "Has she given birth?" was answered "Not yet". */
+  snoozedUntil: Date | null;
 };
 
 /** Locks the animal a reminder belongs to, if the farmer owns it, and returns the reminder's details. */
@@ -60,7 +62,7 @@ export async function lockAnimalOfReminder(
 ): Promise<LockedReminder | null> {
   const rows = await tx.$queryRaw<LockedReminder[]>`
     SELECT a."id", a."userId", a."type"::text AS "type", a."sex"::text AS "sex", a."dateOfBirth", a."dobIsEstimated",
-           r."status"::text AS "reminderStatus", r."type"::text AS "reminderType", r."resultEventId"
+           r."status"::text AS "reminderStatus", r."type"::text AS "reminderType", r."resultEventId", r."snoozedUntil"
     FROM "Animal" a JOIN "Reminder" r ON r."animalId" = a."id"
     WHERE r."id" = ${reminderId} AND a."userId" = ${userId}
     FOR UPDATE OF a`;

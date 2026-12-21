@@ -147,6 +147,9 @@ model Reminder {
   resultEventId String?
   resultEvent   BreedingEvent? @relation("ReminderResult", fields: [resultEventId], references: [id], onDelete: SetNull)
   completedAt   DateTime?
+  // "Has she given birth?" answered "Not yet": the job is hidden from Today until this
+  // day, then asked again. It stays pending.
+  snoozedUntil  DateTime?      @db.Date
   cancelledAt   DateTime?
   // When the reminder went out by SMS. Set before sending, so a second run of the
   // daily job skips it, and cleared again if the SMS fails so the next run retries.

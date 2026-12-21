@@ -13,9 +13,13 @@ type Props = {
   done: boolean;
   /** Show the Done button (only for reminders that are due). */
   canComplete: boolean;
+  /** Ask "Has she given birth?" instead of just marking it done. */
+  birthOverdue?: boolean;
+  /** Today in Nigeria, YYYY-MM-DD. */
+  today?: string;
 };
 
-export function ReminderItem({ id, type, label, when, late, detail, done, canComplete }: Props) {
+export function ReminderItem({ id, type, label, when, late, detail, done, canComplete, birthOverdue, today }: Props) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-4">
       <div className="min-w-0 flex-1">
@@ -36,7 +40,7 @@ export function ReminderItem({ id, type, label, when, late, detail, done, canCom
           Done
         </span>
       ) : (
-        canComplete && <DoneButton id={id} type={type} done={false} />
+        canComplete && <DoneButton id={id} type={type} done={false} birthOverdue={birthOverdue} today={today} />
       )}
     </li>
   );

@@ -29,7 +29,7 @@ import {
   relativeDays,
   sortNewestFirst,
 } from "@/lib/breeding";
-import { REMINDER_LABELS, birthDateFor, reminderWhen } from "@/lib/reminders";
+import { birthDateFor, isBirthOverdue, reminderLabel, reminderWhen } from "@/lib/reminders";
 
 export const metadata = { title: "Animal · Bredda" };
 
@@ -153,7 +153,9 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
                       key={r.id}
                       id={r.id}
                       type={r.type}
-                      label={REMINDER_LABELS[r.type]}
+                      label={reminderLabel(r.type, due, animal.type, today)}
+                      birthOverdue={isBirthOverdue(r.type, due, animal.type, today)}
+                      today={today}
                       when={when.text}
                       late={when.late}
                       detail={

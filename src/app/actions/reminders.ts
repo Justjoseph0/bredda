@@ -5,12 +5,13 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { lockAnimalOfReminder, syncLockedAnimal } from "@/lib/reminder-sync";
 import { requireUser } from "@/lib/session";
-import { todayInNigeria } from "@/lib/animals";
+import { toIsoDate, todayInNigeria } from "@/lib/animals";
+import { addDays } from "@/lib/breeding";
 import { eventForAnswer, type ReminderAnswer } from "@/lib/reminders";
 
 export type ReminderResult = { ok: true } | { ok: false; error: string };
 
-const ANSWERS: readonly ReminderAnswer[] = ["YES", "NO", "NOT_SURE"];
+const ANSWERS: readonly ReminderAnswer[] = ["YES", "NO", "NOT_SURE", "NOT_YET"];
 
 function refresh(animalId: string) {
   revalidatePath("/today");
@@ -33,24 +34,50 @@ async function markReminderDoneImpl(reminderId: string): Promise<ReminderResult>
 
 /**
  * Marks a check done with the farmer's answer. When the answer means something
- * happened ("Is she on heat?" Yes), the matching event is recorded for today, exactly
- * as if it was added on her page, and her reminders are brought up to date.
+ * happened ("Is she on heat?" Yes), the matching event is recorded, exactly as if it was
+ * added on her page, and her reminders are brought up to date. The event is dated today,
+ * except a birth, which is dated `date` (the day the farmer picked).
+ * "Not yet" (only for "Has she given birth?") keeps the job open and asks again tomorrow.
  */
-async function answerReminderImpl(reminderId: string, answer: ReminderAnswer): Promise<ReminderResult> {
+async function answerReminderImpl(
+  reminderId: string,
+  answer: ReminderAnswer,
+  date?: string,
+): Promise<ReminderResult> {
   const user = await requireUser();
   if (!ANSWERS.includes(answer)) return { ok: false, error: "Please choose an answer." };
+  const today = todayInNigeria();
 
-  const animalId = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx): Promise<{ animalId: string } | { error: string }> => {
     // Checks the reminder belongs to this farmer, and locks the animal.
     const animal = await lockAnimalOfReminder(tx, reminderId, user.id);
-    if (!animal || animal.reminderStatus !== "PENDING") return null;
+    if (!animal || animal.reminderStatus !== "PENDING") return { error: "This reminder is no longer open." };
+
+    if (answer === "NOT_YET") {
+      if (animal.reminderType !== "BIRTH_DUE") return { error: "Please choose an answer." };
+      await tx.reminder.update({
+        where: { id: reminderId },
+        data: { snoozedUntil: new Date(`${addDays(today, 1)}T00:00:00Z`) },
+        select: { id: true },
+      });
+      return { animalId: animal.id };
+    }
 
     const eventType = animal.sex === "FEMALE" ? eventForAnswer(animal.reminderType, answer) : null;
     let resultEventId: string | null = null;
     if (eventType) {
-      const today = todayInNigeria();
+      let iso = today;
+      if (eventType === "GAVE_BIRTH") {
+        // Same checks as recording "Gave birth" on her page.
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Please choose the date she gave birth." };
+        if (date > today) return { error: "The date cannot be in the future." };
+        if (!animal.dobIsEstimated && date < toIsoDate(animal.dateOfBirth)) {
+          return { error: "The date cannot be before the animal was born." };
+        }
+        iso = date;
+      }
       const event = await tx.breedingEvent.create({
-        data: { animalId: animal.id, type: eventType, date: new Date(`${today}T00:00:00Z`), source: "MANUAL" },
+        data: { animalId: animal.id, type: eventType, date: new Date(`${iso}T00:00:00Z`), source: "MANUAL" },
         select: { id: true },
       });
       resultEventId = event.id;
@@ -59,25 +86,35 @@ async function answerReminderImpl(reminderId: string, answer: ReminderAnswer): P
     // Done first, so the sync below keeps this reminder instead of cancelling it.
     await tx.reminder.update({
       where: { id: reminderId },
-      data: { status: "DONE", completedAt: new Date(), resultEventId },
+      data: { status: "DONE", completedAt: new Date(), resultEventId, snoozedUntil: null },
       select: { id: true },
     });
     if (resultEventId) await syncLockedAnimal(tx, animal);
-    return animal.id;
+    return { animalId: animal.id };
   });
 
-  if (!animalId) return { ok: false, error: "This reminder is no longer open." };
-  refresh(animalId);
+  if ("error" in result) return { ok: false, error: result.error };
+  refresh(result.animalId);
   return { ok: true };
 }
 
-/** For a mistaken tap on "Done". Also removes the event the answer recorded, if any. */
+/**
+ * For a mistaken answer. Reopens a done job and removes the event its answer recorded,
+ * if any; or, after "Not yet", shows the job again today.
+ */
 async function undoReminderDoneImpl(reminderId: string): Promise<ReminderResult> {
   const user = await requireUser();
   const animalId = await prisma.$transaction(async (tx) => {
     // Checks the reminder belongs to this farmer, and locks the animal.
     const animal = await lockAnimalOfReminder(tx, reminderId, user.id);
-    if (!animal || animal.reminderStatus !== "DONE") return null;
+    if (!animal) return null;
+
+    if (animal.reminderStatus === "PENDING" && animal.snoozedUntil) {
+      await tx.reminder.update({ where: { id: reminderId }, data: { snoozedUntil: null }, select: { id: true } });
+      return animal.id;
+    }
+    if (animal.reminderStatus !== "DONE") return null;
+
     if (animal.resultEventId) {
       // Reminders worked out from that event lose their source and are cancelled by the sync.
       await tx.breedingEvent.deleteMany({ where: { id: animal.resultEventId, animalId: animal.id } });
@@ -100,8 +137,12 @@ export async function markReminderDone(reminderId: string): Promise<ReminderResu
   return measure("action markReminderDone", () => markReminderDoneImpl(reminderId));
 }
 
-export async function answerReminder(reminderId: string, answer: ReminderAnswer): Promise<ReminderResult> {
-  return measure("action answerReminder", () => answerReminderImpl(reminderId, answer));
+export async function answerReminder(
+  reminderId: string,
+  answer: ReminderAnswer,
+  date?: string,
+): Promise<ReminderResult> {
+  return measure("action answerReminder", () => answerReminderImpl(reminderId, answer, date));
 }
 
 export async function undoReminderDone(reminderId: string): Promise<ReminderResult> {
