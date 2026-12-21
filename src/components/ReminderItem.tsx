@@ -19,9 +19,9 @@ export function ReminderItem({ id, type, label, when, late, detail, done, canCom
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-4">
       <div className="min-w-0 flex-1">
-        <p className={`text-lg font-bold ${done ? "text-muted line-through decoration-2" : "text-ink"}`}>{label}</p>
+        <p className={`text-xl font-extrabold ${done ? "text-muted line-through decoration-2" : "text-ink"}`}>{label}</p>
         <p
-          className={`mt-0.5 flex items-center gap-1.5 text-base ${
+          className={`mt-0.5 flex items-center gap-1.5 text-lg ${
             late && !done ? "font-bold text-red-800" : "font-medium text-muted"
           }`}
         >

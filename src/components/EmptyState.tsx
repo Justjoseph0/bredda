@@ -1,4 +1,50 @@
+import Link from "next/link";
 import { card } from "./styles";
+
+/**
+ * Tells the farmer what to do next on an empty screen, with one big button.
+ * "strong": solid green block, for a page's main message. "quiet": outlined, for a section.
+ */
+export function NextStep({
+  title,
+  text,
+  href,
+  button,
+  icon,
+  tone = "strong",
+}: {
+  title: string;
+  text: React.ReactNode;
+  href: string;
+  button: React.ReactNode;
+  icon?: React.ReactNode;
+  tone?: "strong" | "quiet";
+}) {
+  const strong = tone === "strong";
+  return (
+    <section className={`rounded-3xl p-5 ${strong ? "bg-brand-800 text-white" : "border-2 border-line bg-white text-ink"}`}>
+      {icon && (
+        <span
+          className={`mb-4 flex h-12 w-12 items-center justify-center rounded-full ${
+            strong ? "bg-white text-brand-800" : "bg-brand-50 text-brand-800"
+          }`}
+        >
+          {icon}
+        </span>
+      )}
+      <p className={`font-extrabold leading-tight ${strong ? "text-3xl" : "text-2xl"}`}>{title}</p>
+      <div className={`mt-2 text-lg font-medium ${strong ? "" : "text-muted"}`}>{text}</div>
+      <Link
+        href={href}
+        className={`mt-5 flex h-16 w-full items-center justify-center gap-2 rounded-2xl px-5 text-xl font-extrabold transition-transform active:scale-[0.98] ${
+          strong ? "bg-white text-brand-900 active:bg-stone-100" : "bg-brand-800 text-white active:bg-brand-900"
+        }`}
+      >
+        {button}
+      </Link>
+    </section>
+  );
+}
 
 /** A friendly card for when there is nothing to show yet, with a hint about what to do next. */
 export function EmptyState({

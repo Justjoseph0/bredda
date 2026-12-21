@@ -1,20 +1,23 @@
-import { STATUS_LABELS, formatDate, relativeDays, type StatusResult } from "@/lib/breeding";
-import { CalendarIcon } from "./Icons";
+import type { AnimalTypeValue } from "@/lib/animals";
+import { GESTATION_DAYS, STATUS_LABELS, addDays, daysBetween, formatDate, type StatusResult } from "@/lib/breeding";
 
-type BadgeKind = StatusResult["status"] | "OVERDUE";
+type Kind = StatusResult["status"] | "OVERDUE";
 
-const STYLES: Record<BadgeKind, { box: string; dot: string; label: string }> = {
-  OPEN: { box: "bg-stone-100 text-stone-800 ring-stone-300", dot: "bg-stone-500", label: STATUS_LABELS.OPEN },
-  SERVED: { box: "bg-sky-50 text-sky-900 ring-sky-200", dot: "bg-sky-600", label: STATUS_LABELS.SERVED },
-  PREGNANT: { box: "bg-brand-50 text-brand-900 ring-brand-200", dot: "bg-brand-600", label: STATUS_LABELS.PREGNANT },
-  DUE_SOON: { box: "bg-accent-100 text-accent-900 ring-accent-300", dot: "bg-accent-500", label: STATUS_LABELS.DUE_SOON },
-  OVERDUE: { box: "bg-red-700 text-white ring-red-700", dot: "bg-white", label: "Overdue" },
+/** Solid colours with strong contrast, readable outside in sunlight. */
+const STYLES: Record<Kind, { pill: string; panel: string; label: string }> = {
+  OPEN: { pill: "bg-stone-200 text-stone-900", panel: "border-2 border-line bg-white text-ink", label: STATUS_LABELS.OPEN },
+  SERVED: { pill: "bg-sky-800 text-white", panel: "bg-sky-800 text-white", label: STATUS_LABELS.SERVED },
+  PREGNANT: { pill: "bg-brand-700 text-white", panel: "bg-brand-800 text-white", label: STATUS_LABELS.PREGNANT },
+  DUE_SOON: { pill: "bg-accent-400 text-brand-950", panel: "bg-accent-400 text-brand-950", label: STATUS_LABELS.DUE_SOON },
+  OVERDUE: { pill: "bg-red-800 text-white", panel: "bg-red-800 text-white", label: "Overdue" },
 };
 
-/**
- * The coloured badge for a female's breeding status. "Due soon" turns into "Overdue" once
- * the due date has passed without a birth recorded; the status itself is unchanged.
- */
+/** "Due soon" turns into "Overdue" once the due date has passed; the status itself is unchanged. */
+function kindOf(status: StatusResult["status"], dueDate: string | null | undefined, today: string): Kind {
+  return status === "DUE_SOON" && dueDate && dueDate < today ? "OVERDUE" : status;
+}
+
+/** The coloured pill for a female's breeding status. */
 export function StatusBadge({
   status,
   dueDate,
@@ -22,40 +25,91 @@ export function StatusBadge({
 }: {
   status: StatusResult["status"];
   dueDate?: string | null;
-  today?: string;
+  today: string;
 }) {
-  const kind: BadgeKind = status === "DUE_SOON" && dueDate && today && dueDate < today ? "OVERDUE" : status;
-  const s = STYLES[kind];
+  const s = STYLES[kindOf(status, dueDate, today)];
   return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-sm font-bold ring-1 ring-inset ${s.box}`}
-    >
-      <span aria-hidden className={`h-2 w-2 rounded-full ${s.dot}`} />
+    <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-base font-extrabold ${s.pill}`}>
       {s.label}
     </span>
   );
 }
 
-/** "Due 23 Feb 2027 (in 85 days)" */
-export function DueDate({ dueDate, today }: { dueDate: string; today: string }) {
-  return (
-    <span>
-      Due {formatDate(dueDate)} ({relativeDays(today, dueDate)})
-    </span>
-  );
+/** "94 days to go", "Due today", "3 days overdue". */
+export function daysToGo(today: string, dueDate: string): string {
+  const d = daysBetween(today, dueDate);
+  if (d === 0) return "Due today";
+  if (d < 0) return `${-d} ${d === -1 ? "day" : "days"} overdue`;
+  return `${d} ${d === 1 ? "day" : "days"} to go`;
 }
 
-/** A highlighted strip with the due date, amber normally and red once it has passed. */
-export function DueStrip({ dueDate, today, size = "md" }: { dueDate: string; today: string; size?: "md" | "lg" }) {
-  const late = dueDate < today;
+/**
+ * The big status block at the top of a female's page: status, due date, and a line
+ * from the service date to the expected birth showing how far along she is.
+ */
+export function StatusPanel({
+  status,
+  dueDate,
+  today,
+  animalType,
+  children,
+}: {
+  status: StatusResult["status"];
+  dueDate: string | null;
+  today: string;
+  animalType: AnimalTypeValue;
+  /** Shown under the status, e.g. a hint and a button when she is open. */
+  children?: React.ReactNode;
+}) {
+  const kind = kindOf(status, dueDate, today);
+  const s = STYLES[kind];
+  const gestation = GESTATION_DAYS[animalType];
+  const served = dueDate ? addDays(dueDate, -gestation) : null;
+  const day = served ? daysBetween(served, today) : 0;
+  const done = Math.min(1, Math.max(0, day / gestation));
+
   return (
-    <span
-      className={`flex items-center gap-2 rounded-xl font-bold ${
-        late ? "bg-red-50 text-red-900" : "bg-accent-50 text-accent-900"
-      } ${size === "lg" ? "p-4 text-xl" : "px-3 py-2 text-base"}`}
-    >
-      <CalendarIcon className={`${size === "lg" ? "h-6 w-6" : "h-5 w-5"} shrink-0`} />
-      <DueDate dueDate={dueDate} today={today} />
-    </span>
+    <section aria-label="Breeding status" className={`rounded-3xl p-5 ${s.panel}`}>
+      <p className="text-base font-extrabold uppercase tracking-wide opacity-90">Status</p>
+      <p className="text-4xl font-extrabold leading-tight tracking-tight">{s.label}</p>
+
+      {dueDate && served && (
+        <>
+          <p className="mt-2 text-2xl font-extrabold">Due {formatDate(dueDate)}</p>
+          <p className="text-xl font-bold">{daysToGo(today, dueDate)}</p>
+
+          <div className="mt-5">
+            <p className="mb-2 text-right text-base font-extrabold">
+              Day {Math.min(gestation, Math.max(0, day))} of {gestation}
+            </p>
+            <div
+              role="progressbar"
+              aria-label="Pregnancy progress"
+              aria-valuemin={0}
+              aria-valuemax={gestation}
+              aria-valuenow={Math.min(gestation, Math.max(0, day))}
+              aria-valuetext={`Day ${day} of ${gestation}`}
+              className={`relative h-4 rounded-full ${kind === "DUE_SOON" ? "bg-brand-950/20" : "bg-white/30"}`}
+            >
+              <div
+                className={`h-4 rounded-full ${kind === "DUE_SOON" ? "bg-brand-950" : "bg-white"}`}
+                style={{ width: `${Math.max(done * 100, 4)}%` }}
+              />
+            </div>
+            <div className="mt-2 flex justify-between gap-3 text-base font-bold">
+              <span>
+                Served
+                <span className="block font-semibold opacity-90">{formatDate(served)}</span>
+              </span>
+              <span className="text-right">
+                Birth
+                <span className="block font-semibold opacity-90">{formatDate(dueDate)}</span>
+              </span>
+            </div>
+          </div>
+        </>
+      )}
+      {children}
+    </section>
   );
 }

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { AnimalAvatar } from "@/components/AnimalIcon";
 import { AppShell } from "@/components/AppNav";
 import { DoneButton } from "@/components/DoneButton";
+import { NextStep } from "@/components/EmptyState";
 import { CheckIcon, ClockIcon, PlusIcon } from "@/components/Icons";
 import { ChevronOrSpinner } from "@/components/LinkPending";
 import { prisma } from "@/lib/db";
@@ -104,14 +105,21 @@ async function TodayListImpl() {
       {first ? (
         <FirstJob reminder={first} today={today} />
       ) : animalCount === 0 ? (
-        <NothingYet
+        <NextStep
+          icon={<PlusIcon className="h-7 w-7" />}
           title="Add your first animal"
           text="Bredda tells you when to check for heat, check if she is pregnant, and get ready for birth."
           href="/animals/new"
-          button="Add an animal"
+          button={
+            <>
+              <PlusIcon className="h-6 w-6" />
+              Add an animal
+            </>
+          }
         />
       ) : (
-        <NothingYet
+        <NextStep
+          icon={<CheckIcon className="h-7 w-7" />}
           title={doneToday.length > 0 ? "All done for today" : "Nothing to do today"}
           text={
             upcoming.length > 0
@@ -120,7 +128,6 @@ async function TodayListImpl() {
           }
           href="/animals"
           button={upcoming.length > 0 ? "See my animals" : "Record heat or service"}
-          done
         />
       )}
 
@@ -270,38 +277,6 @@ function TaskRow({ reminder: r, today }: { reminder: TodayReminder; today: strin
       </Link>
       <DoneButton id={r.id} type={r.type} done={done} />
     </li>
-  );
-}
-
-/** Shown in place of the first job when there is nothing due: what to do next, with a button. */
-function NothingYet({
-  title,
-  text,
-  href,
-  button,
-  done = false,
-}: {
-  title: string;
-  text: string;
-  href: string;
-  button: string;
-  done?: boolean;
-}) {
-  return (
-    <section className="rounded-3xl bg-brand-800 p-5 text-white">
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-brand-800">
-        {done ? <CheckIcon className="h-7 w-7" /> : <PlusIcon className="h-7 w-7" />}
-      </span>
-      <p className="mt-4 text-3xl font-extrabold leading-tight">{title}</p>
-      <p className="mt-2 text-lg font-medium">{text}</p>
-      <Link
-        href={href}
-        className="mt-5 flex h-16 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-xl font-extrabold text-brand-900 transition-transform active:scale-[0.98] active:bg-stone-100"
-      >
-        {!done && <PlusIcon className="h-6 w-6" />}
-        {button}
-      </Link>
-    </section>
   );
 }
 
