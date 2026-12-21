@@ -148,6 +148,7 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
                     <ReminderItem
                       key={r.id}
                       id={r.id}
+                      type={r.type}
                       label={REMINDER_LABELS[r.type]}
                       when={when.text}
                       late={when.late}

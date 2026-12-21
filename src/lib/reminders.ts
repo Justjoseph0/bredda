@@ -18,6 +18,43 @@ export const REMINDER_LABELS: Record<ReminderTypeValue, string> = {
   BIRTH_DUE: "Get ready for birth",
 };
 
+export type ReminderAnswer = "YES" | "NO" | "NOT_SURE";
+
+export type ReminderQuestion = {
+  question: string;
+  answers: { answer: ReminderAnswer; label: string }[];
+};
+
+/**
+ * The question asked when a farmer marks a check as done. Reminders without one
+ * (getting ready for birth) are just marked done.
+ */
+export const REMINDER_QUESTIONS: Partial<Record<ReminderTypeValue, ReminderQuestion>> = {
+  HEAT_CHECK: {
+    question: "Is she on heat?",
+    answers: [
+      { answer: "YES", label: "Yes" },
+      { answer: "NO", label: "No" },
+    ],
+  },
+  PREGNANCY_CHECK: {
+    question: "Is she pregnant?",
+    answers: [
+      { answer: "YES", label: "Yes" },
+      { answer: "NO", label: "No" },
+      { answer: "NOT_SURE", label: "Not sure" },
+    ],
+  },
+};
+
+/** The event an answer records (dated today), or null when it only marks the job done. */
+export function eventForAnswer(type: ReminderTypeValue, answer: ReminderAnswer): EventTypeValue | null {
+  if (type === "HEAT_CHECK" && answer === "YES") return "IN_HEAT";
+  if (type === "PREGNANCY_CHECK" && answer === "YES") return "PREGNANCY_CONFIRMED";
+  if (type === "PREGNANCY_CHECK" && answer === "NO") return "NOT_PREGNANT";
+  return null;
+}
+
 export type ReminderTiming = {
   /** Days from heat (or service) to the next expected heat. null: no heat check. */
   heatCycleDays: number | null;

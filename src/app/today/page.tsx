@@ -9,7 +9,7 @@ import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
 import { TYPE_LABELS, animalLabel, toIsoDate, todayInNigeria, type AnimalTypeValue } from "@/lib/animals";
-import { addDays, daysBetween, formatDate } from "@/lib/breeding";
+import { EVENT_LABELS, addDays, daysBetween, formatDate, type EventTypeValue } from "@/lib/breeding";
 import { REMINDER_LABELS, birthDateFor, type ReminderTypeValue } from "@/lib/reminders";
 
 export const metadata = { title: "Today · Bredda" };
@@ -62,6 +62,7 @@ async function TodayListImpl() {
         type: true,
         dueDate: true,
         status: true,
+        resultEvent: { select: { type: true } },
         animal: { select: { id: true, name: true, tagNumber: true, type: true } },
       },
     }),
@@ -181,6 +182,8 @@ type TodayReminder = {
   type: ReminderTypeValue;
   dueDate: Date;
   status: string;
+  /** The event the farmer's answer recorded, if any. */
+  resultEvent: { type: EventTypeValue } | null;
   animal: AnimalRef;
 };
 
@@ -229,7 +232,7 @@ function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: stri
       </Link>
       {extra && <p className="mt-1 text-lg font-semibold">{extra}</p>}
       <div className="mt-5">
-        <DoneButton id={r.id} done={false} variant="hero" />
+        <DoneButton id={r.id} type={r.type} done={false} variant="hero" />
       </div>
     </section>
   );
@@ -241,7 +244,7 @@ function TaskRow({ reminder: r, today }: { reminder: TodayReminder; today: strin
   const when = lateness(today, r.dueDate);
   const extra = birthLine(r);
   return (
-    <li className="flex items-center gap-3 py-4">
+    <li className="flex flex-wrap items-center gap-3 py-4">
       <Link href={`/animals/${r.animal.id}`} className="min-w-0 flex-1 active:opacity-70">
         <span className={`block truncate text-xl font-extrabold ${done ? "text-muted" : ""}`}>
           {animalLabel(r.animal)}
@@ -251,7 +254,8 @@ function TaskRow({ reminder: r, today }: { reminder: TodayReminder; today: strin
         </span>
         {done ? (
           <span className="mt-1 inline-flex items-center gap-1.5 text-base font-bold text-brand-700">
-            <CheckIcon className="h-4 w-4" /> Done
+            <CheckIcon className="h-4 w-4" />
+            {r.resultEvent ? `Done · recorded “${EVENT_LABELS[r.resultEvent.type]}”` : "Done"}
           </span>
         ) : (
           <span
@@ -264,7 +268,7 @@ function TaskRow({ reminder: r, today }: { reminder: TodayReminder; today: strin
         )}
         {extra && !done && <span className="block text-base font-medium text-muted">{extra}</span>}
       </Link>
-      <DoneButton id={r.id} done={done} />
+      <DoneButton id={r.id} type={r.type} done={done} />
     </li>
   );
 }

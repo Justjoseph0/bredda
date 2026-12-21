@@ -2,7 +2,7 @@
 // backfill and seed scripts can use it outside Next.js.
 import type { Prisma } from "../generated/prisma/client";
 import { todayInNigeria, type AnimalTypeValue, type SexValue } from "./animals";
-import { diffReminders, planReminders } from "./reminders";
+import { diffReminders, planReminders, type ReminderTypeValue } from "./reminders";
 
 type Tx = Prisma.TransactionClient;
 
@@ -45,15 +45,22 @@ export async function lockAnimalOfEvent(tx: Tx, eventId: string, userId: string)
   return rows[0] ?? null;
 }
 
-/** Locks the animal a reminder belongs to, if the farmer owns it, and returns the reminder's status. */
+export type LockedReminder = LockedAnimal & {
+  reminderStatus: string;
+  reminderType: ReminderTypeValue;
+  /** The event recorded by answering this reminder, if any. */
+  resultEventId: string | null;
+};
+
+/** Locks the animal a reminder belongs to, if the farmer owns it, and returns the reminder's details. */
 export async function lockAnimalOfReminder(
   tx: Tx,
   reminderId: string,
   userId: string,
-): Promise<(LockedAnimal & { reminderStatus: string }) | null> {
-  const rows = await tx.$queryRaw<(LockedAnimal & { reminderStatus: string })[]>`
+): Promise<LockedReminder | null> {
+  const rows = await tx.$queryRaw<LockedReminder[]>`
     SELECT a."id", a."userId", a."type"::text AS "type", a."sex"::text AS "sex", a."dateOfBirth", a."dobIsEstimated",
-           r."status"::text AS "reminderStatus"
+           r."status"::text AS "reminderStatus", r."type"::text AS "reminderType", r."resultEventId"
     FROM "Animal" a JOIN "Reminder" r ON r."animalId" = a."id"
     WHERE r."id" = ${reminderId} AND a."userId" = ${userId}
     FOR UPDATE OF a`;

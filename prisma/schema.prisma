@@ -94,19 +94,22 @@ enum EventSource {
 }
 
 model BreedingEvent {
-  id        String            @id @default(cuid())
+  id                String            @id @default(cuid())
   // The female the event happened to. Deleting her deletes her history.
-  animalId  String
-  animal    Animal            @relation("DamEvents", fields: [animalId], references: [id], onDelete: Cascade)
-  type      BreedingEventType
-  date      DateTime          @db.Date
+  animalId          String
+  animal            Animal            @relation("DamEvents", fields: [animalId], references: [id], onDelete: Cascade)
+  type              BreedingEventType
+  date              DateTime          @db.Date
   // Only for SERVED: the male used, if the farmer picked one.
   // Deleting the male keeps the event but clears the link.
-  sireId    String?
-  sire      Animal?           @relation("SireEvents", fields: [sireId], references: [id], onDelete: SetNull)
-  source    EventSource       @default(MANUAL)
-  createdAt DateTime          @default(now())
-  reminders Reminder[]
+  sireId            String?
+  sire              Animal?           @relation("SireEvents", fields: [sireId], references: [id], onDelete: SetNull)
+  source            EventSource       @default(MANUAL)
+  createdAt         DateTime          @default(now())
+  // Reminders worked out from this event.
+  reminders         Reminder[]        @relation("ReminderSource")
+  // Reminders whose answer ("Is she on heat?" Yes) recorded this event.
+  answeredReminders Reminder[]        @relation("ReminderResult")
 
   @@index([animalId, date])
   @@index([sireId])
@@ -137,7 +140,12 @@ model Reminder {
   // The event this reminder was worked out from. Cleared if that event is deleted,
   // and the reminder is then cancelled by the next sync.
   sourceEventId String?
-  sourceEvent   BreedingEvent? @relation(fields: [sourceEventId], references: [id], onDelete: SetNull)
+  sourceEvent   BreedingEvent? @relation("ReminderSource", fields: [sourceEventId], references: [id], onDelete: SetNull)
+  // The event recorded by answering the reminder's question when it was marked done
+  // (e.g. "Is she on heat?" Yes records "In heat"). Undo deletes it again.
+  // Cleared if the farmer deletes that event from her history.
+  resultEventId String?
+  resultEvent   BreedingEvent? @relation("ReminderResult", fields: [resultEventId], references: [id], onDelete: SetNull)
   completedAt   DateTime?
   cancelledAt   DateTime?
   // When the reminder went out by SMS. Set before sending, so a second run of the
@@ -154,6 +162,7 @@ model Reminder {
   // Today screen and animal page: pending reminders for a farmer's animals, by due date.
   @@index([animalId, status, dueDate])
   @@index([sourceEventId])
+  @@index([resultEventId])
 }
 
 enum SmsPurpose {
