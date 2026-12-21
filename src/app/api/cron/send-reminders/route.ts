@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { connection } from "next/server";
 import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
+import { deleteOldCounters } from "@/lib/rate-limit";
 import { todayInNigeria } from "@/lib/animals";
 import { sendDueReminders } from "@/lib/send-reminders";
 import { smsMode } from "@/lib/sms";
@@ -27,5 +28,12 @@ export async function GET(request: Request) {
   const today = todayInNigeria();
   const summary = await measure("cron send-reminders", () => sendDueReminders(prisma, today));
   console.log(`Reminder SMS run for ${today} (${smsMode()}):`, JSON.stringify(summary));
-  return Response.json({ date: today, mode: smsMode(), ...summary });
+
+  // Old rate-limit counters and sign-up codes are no longer needed.
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+  const cleaned = {
+    counters: await deleteOldCounters(prisma),
+    signupCodes: (await prisma.signupCode.deleteMany({ where: { createdAt: { lt: twoDaysAgo } } })).count,
+  };
+  return Response.json({ date: today, mode: smsMode(), ...summary, cleaned });
 }

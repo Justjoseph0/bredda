@@ -1,18 +1,23 @@
 "use server";
 
 import { measure } from "@/lib/perf";
-import { randomInt } from "node:crypto";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { normalizeNigerianPhone } from "@/lib/phone";
 import { hashPin, hashResetCode, isValidPin, resetCodeMatches } from "@/lib/pin";
+import { clientIp } from "@/lib/rate-limit";
 import { createSession } from "@/lib/session";
 import { recordSms, sendSms } from "@/lib/sms";
-
-const CODE_MINUTES = 10;
-const CODES_PER_HOUR = 3;
-const MAX_CODE_ATTEMPTS = 5;
+import {
+  CODE_MINUTES,
+  MAX_CODE_ATTEMPTS,
+  NOT_AVAILABLE,
+  Refused,
+  newCode,
+  reserveCodeSms,
+  termiiReady,
+} from "@/lib/verification";
 
 export type RequestCodeState =
   | { step: "phone"; error?: string; phone?: string }
@@ -21,7 +26,7 @@ export type RequestCodeState =
 
 export type ResetPinState = { error?: string } | undefined;
 
-const BAD_PHONE = "Please enter a Nigerian phone number, like 0803 123 4567.";
+const BAD_PHONE = "Please enter a Nigerian mobile number, like 0803 123 4567.";
 
 /**
  * Step 1: send a 6-digit code by SMS.
@@ -30,20 +35,19 @@ const BAD_PHONE = "Please enter a Nigerian phone number, like 0803 123 4567.";
  */
 async function requestPinResetImpl(_prev: RequestCodeState, formData: FormData): Promise<RequestCodeState> {
   const rawPhone = String(formData.get("phone") ?? "");
+  // Without Termii no code can reach the farmer: say so instead of pretending.
+  if (!termiiReady()) return { step: "phone", error: NOT_AVAILABLE, phone: rawPhone };
   const phone = normalizeNigerianPhone(rawPhone);
   if (!phone) return { step: "phone", error: BAD_PHONE, phone: rawPhone };
 
   const user = await prisma.user.findUnique({ where: { phone }, select: { id: true } });
   if (!user) return { step: "code", phone: rawPhone };
 
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  const allowed = await prisma.$transaction(async (tx) => {
-    // Lock the farmer's row so two quick requests cannot both slip under the limit.
-    await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${user.id} FOR UPDATE`;
-    const recent = await tx.pinResetCode.count({
-      where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 60 * 60_000) } },
-    });
-    if (recent >= CODES_PER_HOUR) return false;
+  const code = newCode();
+  const ip = await clientIp();
+  const refused = await prisma.$transaction(async (tx) => {
+    // The 60-second wait and the hourly, daily and app-wide limits, shared with sign-up.
+    await reserveCodeSms(tx, phone, ip);
 
     // Only the newest code works.
     await tx.pinResetCode.updateMany({
@@ -57,16 +61,13 @@ async function requestPinResetImpl(_prev: RequestCodeState, formData: FormData):
         expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000),
       },
     });
-    return true;
+    return null;
+  }).catch((e) => {
+    if (e instanceof Refused) return e.message;
+    throw e;
   });
 
-  if (!allowed) {
-    return {
-      step: "phone",
-      error: "Too many codes asked for this number. Please wait an hour and try again.",
-      phone: rawPhone,
-    };
-  }
+  if (refused) return { step: "phone", error: refused, phone: rawPhone };
 
   const message = `Bredda: your code to reset your PIN is ${code}. It expires in ${CODE_MINUTES} minutes. Never share this code.`;
   // Send after replying, so the page answers just as fast for numbers without an account.
@@ -91,6 +92,7 @@ async function resetPinImpl(_prev: ResetPinState, formData: FormData): Promise<R
   const pin = String(formData.get("pin") ?? "");
   const pinAgain = String(formData.get("pinAgain") ?? "");
 
+  if (!termiiReady()) return { error: NOT_AVAILABLE };
   if (!/^\d{6}$/.test(code)) return { error: "The code is 6 numbers. Please check the SMS." };
   if (!isValidPin(pin)) return { error: "Your new PIN must be exactly 4 numbers." };
   if (pin !== pinAgain) return { error: "The two PINs are not the same. Please type them again." };

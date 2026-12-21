@@ -50,7 +50,12 @@ export async function sendSms(toE164: string, message: string): Promise<SmsResul
   const apiKey = process.env.TERMII_API_KEY;
 
   if (!apiKey) {
-    console.log(`[SMS not sent: no TERMII_API_KEY] to ${toE164}: ${message}`);
+    // In production the text is never printed: it can hold a sign-up or Forgot PIN code.
+    if (process.env.NODE_ENV === "production") {
+      console.log(`[SMS not sent: no TERMII_API_KEY] to ${toE164.slice(0, 7)}***${toE164.slice(-4)}`);
+    } else {
+      console.log(`[SMS not sent: no TERMII_API_KEY] to ${toE164}: ${message}`);
+    }
     return { status: "LOGGED", provider: "console", providerMessageId: null, response: null, error: null };
   }
 
@@ -121,7 +126,7 @@ export async function recordSms(
   input: {
     userId: string | null;
     phone: string;
-    purpose: "REMINDERS" | "PIN_RESET";
+    purpose: "REMINDERS" | "PIN_RESET" | "SIGNUP";
     /** What to store as the message. Mask secrets before passing it in. */
     message: string;
     result: SmsResult;

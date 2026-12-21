@@ -1,7 +1,15 @@
 import "server-only";
 import { hashPin, verifyPin } from "./pin-hash";
 
-export { hashPin, hashResetCode, isValidPin, resetCodeMatches, verifyPin } from "./pin-hash";
+export {
+  hashPin,
+  hashResetCode,
+  hashSignupCode,
+  isValidPin,
+  resetCodeMatches,
+  signupCodeMatches,
+  verifyPin,
+} from "./pin-hash";
 
 let dummyHash: Promise<string> | undefined;
 /** Used when the phone number has no account, so the response takes the same time. */

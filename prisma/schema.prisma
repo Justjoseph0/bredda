@@ -171,6 +171,7 @@ model Reminder {
 enum SmsPurpose {
   REMINDERS
   PIN_RESET
+  SIGNUP
 }
 
 enum SmsStatus {
@@ -220,4 +221,35 @@ model PinResetCode {
 
   // For "codes requested in the last hour" and "latest code".
   @@index([userId, createdAt])
+}
+
+// A sign-up waiting for its SMS code. The account is only created once the right code
+// is entered; until then the chosen PIN waits here, hashed like any PIN.
+model SignupCode {
+  id        String    @id @default(cuid())
+  // International format, e.g. +2348031234567
+  phone     String
+  // HMAC of the 6-digit code; the code itself is never stored.
+  codeHash  String
+  pinHash   String
+  expiresAt DateTime
+  // Wrong guesses against this code. After 5 it stops working.
+  attempts  Int       @default(0)
+  // Set when the code is used, or replaced by a newer code.
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+// Counters for rate limits, one row per key per time window, e.g.
+// "login-fail:phone:+2348031234567" for the hour starting 14:00.
+model RateLimit {
+  key         String
+  windowStart DateTime
+  count       Int      @default(0)
+
+  @@id([key, windowStart])
+  // For deleting old rows.
+  @@index([windowStart])
 }
