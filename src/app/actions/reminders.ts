@@ -6,8 +6,8 @@ import { prisma } from "@/lib/db";
 import { lockAnimalOfReminder, syncLockedAnimal } from "@/lib/reminder-sync";
 import { requireUser } from "@/lib/session";
 import { toIsoDate, todayInNigeria } from "@/lib/animals";
-import { addDays } from "@/lib/breeding";
-import { eventForAnswer, type ReminderAnswer } from "@/lib/reminders";
+import { addDays, computeStatus, formatDate } from "@/lib/breeding";
+import { asksAboutBirth, eventForAnswer, serviceDateFor, type ReminderAnswer } from "@/lib/reminders";
 
 export type ReminderResult = { ok: true } | { ok: false; error: string };
 
@@ -38,6 +38,8 @@ async function markReminderDoneImpl(reminderId: string): Promise<ReminderResult>
  * added on her page, and her reminders are brought up to date. The event is dated today,
  * except a birth, which is dated `date` (the day the farmer picked).
  * "Not yet" (only for "Has she given birth?") keeps the job open and asks again tomorrow.
+ * "Has she given birth?" can also be answered on a "Get ready for birth" job that was
+ * already marked done, as long as her birth is overdue and her cycle is still open.
  */
 async function answerReminderImpl(
   reminderId: string,
@@ -51,7 +53,33 @@ async function answerReminderImpl(
   const result = await prisma.$transaction(async (tx): Promise<{ animalId: string } | { error: string }> => {
     // Checks the reminder belongs to this farmer, and locks the animal.
     const animal = await lockAnimalOfReminder(tx, reminderId, user.id);
-    if (!animal || animal.reminderStatus !== "PENDING") return { error: "This reminder is no longer open." };
+    if (!animal) return { error: "This reminder is no longer open." };
+
+    // For a birth reminder: is "Has she given birth?" being asked, and when was she served?
+    let birthQuestion = false;
+    let serviceIso: string | null = null;
+    if (animal.reminderType === "BIRTH_DUE") {
+      const data = await tx.animal.findUnique({
+        where: { id: animal.id },
+        select: {
+          breedingEvents: { select: { type: true, date: true, createdAt: true } },
+          reminders: { where: { id: reminderId }, select: { dueDate: true } },
+        },
+      });
+      const dueIso = toIsoDate(data!.reminders[0].dueDate);
+      const status = computeStatus(data!.breedingEvents, animal.type, today);
+      birthQuestion = asksAboutBirth(
+        { type: animal.reminderType, status: animal.reminderStatus, dueDate: dueIso, resultEventId: animal.resultEventId },
+        status,
+        animal.type,
+        today,
+      );
+      serviceIso = serviceDateFor(dueIso, animal.type);
+    }
+    if (animal.reminderStatus !== "PENDING" && !birthQuestion) return { error: "This reminder is no longer open." };
+    if (animal.reminderType === "BIRTH_DUE" && (answer === "YES" || answer === "NOT_YET") && !birthQuestion) {
+      return { error: "This reminder is no longer open." };
+    }
 
     if (answer === "NOT_YET") {
       if (animal.reminderType !== "BIRTH_DUE") return { error: "Please choose an answer." };
@@ -73,6 +101,9 @@ async function answerReminderImpl(
         if (date > today) return { error: "The date cannot be in the future." };
         if (!animal.dobIsEstimated && date < toIsoDate(animal.dateOfBirth)) {
           return { error: "The date cannot be before the animal was born." };
+        }
+        if (serviceIso && date < serviceIso) {
+          return { error: `The birth cannot be before she was served (${formatDate(serviceIso)}).` };
         }
         iso = date;
       }
@@ -109,7 +140,8 @@ async function undoReminderDoneImpl(reminderId: string): Promise<ReminderResult>
     const animal = await lockAnimalOfReminder(tx, reminderId, user.id);
     if (!animal) return null;
 
-    if (animal.reminderStatus === "PENDING" && animal.snoozedUntil) {
+    // After "Not yet" (on an open job, or on "Get ready for birth" that was already done).
+    if (animal.snoozedUntil && !animal.resultEventId) {
       await tx.reminder.update({ where: { id: reminderId }, data: { snoozedUntil: null }, select: { id: true } });
       return animal.id;
     }

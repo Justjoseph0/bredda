@@ -29,7 +29,7 @@ import {
   relativeDays,
   sortNewestFirst,
 } from "@/lib/breeding";
-import { birthDateFor, isBirthOverdue, reminderLabel, reminderWhen } from "@/lib/reminders";
+import { asksAboutBirth, birthDateFor, isBirthOverdue, reminderLabel, reminderWhen, serviceDateFor } from "@/lib/reminders";
 
 export const metadata = { title: "Animal · Bredda" };
 
@@ -71,9 +71,13 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
           },
         },
         reminders: {
-          where: { status: "PENDING" },
+          // Open jobs, plus a done "Get ready for birth", which asks "Has she given birth?"
+          // again once her birth is overdue (filtered below).
+          where: {
+            OR: [{ status: "PENDING" }, { type: "BIRTH_DUE", status: "DONE", resultEventId: null }],
+          },
           orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
-          select: { id: true, type: true, dueDate: true },
+          select: { id: true, type: true, dueDate: true, status: true, resultEventId: true },
         },
       },
     }),
@@ -90,6 +94,17 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
   const isFemale = animal.sex === "FEMALE";
   const events = sortNewestFirst(animal.breedingEvents);
   const status = isFemale ? computeStatus(events, animal.type, today) : null;
+  const jobs = animal.reminders.filter(
+    (r) =>
+      r.status === "PENDING" ||
+      (status !== null &&
+        asksAboutBirth(
+          { type: r.type, status: r.status, dueDate: toIsoDate(r.dueDate), resultEventId: r.resultEventId },
+          status,
+          animal.type,
+          today,
+        )),
+  );
   const males = isFemale
     ? allMales.filter((m) => m.type === animal.type).map((m) => ({ id: m.id, label: animalLabel(m) }))
     : [];
@@ -141,11 +156,11 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
 
           <section>
             <h2 className="mb-2 text-2xl font-extrabold tracking-tight">Her jobs</h2>
-            {animal.reminders.length === 0 ? (
+            {jobs.length === 0 ? (
               <p className="border-y-2 border-line py-4 text-lg font-medium text-muted">No jobs for her right now.</p>
             ) : (
               <ul className="divide-y-2 divide-line border-y-2 border-line">
-                {animal.reminders.map((r) => {
+                {jobs.map((r) => {
                   const due = toIsoDate(r.dueDate);
                   const when = reminderWhen(today, due);
                   return (
@@ -155,6 +170,7 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
                       type={r.type}
                       label={reminderLabel(r.type, due, animal.type, today)}
                       birthOverdue={isBirthOverdue(r.type, due, animal.type, today)}
+                      birthMin={serviceDateFor(due, animal.type)}
                       today={today}
                       when={when.text}
                       late={when.late}

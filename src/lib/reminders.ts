@@ -69,6 +69,36 @@ export function isBirthOverdue(
   return type === "BIRTH_DUE" && birthDateFor(dueIso, animalType) < todayIso;
 }
 
+/** The day she was served, worked back from a birth reminder's due date. */
+export function serviceDateFor(birthReminderDueIso: string, animalType: AnimalTypeValue): string {
+  return addDays(birthDateFor(birthReminderDueIso, animalType), -GESTATION_DAYS[animalType]);
+}
+
+/**
+ * Whether a birth reminder should ask "Has she given birth?" right now: her expected
+ * birth date has passed, no birth is recorded (her cycle is still open, so she is not
+ * back on heat, not pregnant, or already given birth), and the reminder belongs to that
+ * cycle. It asks whether the reminder is still open or "Get ready for birth" was
+ * already marked done. It stops once the answer recorded a birth.
+ *
+ * `status` is her status worked out from all her events (computeStatus).
+ */
+export function asksAboutBirth(
+  r: { type: ReminderTypeValue; status: string; dueDate: string; resultEventId: string | null },
+  status: { dueDate: string | null },
+  animalType: AnimalTypeValue,
+  todayIso: string,
+): boolean {
+  return (
+    r.type === "BIRTH_DUE" &&
+    (r.status === "PENDING" || r.status === "DONE") &&
+    r.resultEventId === null &&
+    status.dueDate !== null &&
+    status.dueDate < todayIso &&
+    birthDateFor(r.dueDate, animalType) === status.dueDate
+  );
+}
+
 /** What the job is called on screen: "Has she given birth?" once the birth is overdue. */
 export function reminderLabel(
   type: ReminderTypeValue,
@@ -126,12 +156,14 @@ export const REMINDER_TIMING: Record<AnimalTypeValue, ReminderTiming> = {
  * A new reminder is only created while it can still help. This stops a farmer who
  * records an old event from getting a pile of reminders that are long past.
  * Reminders that already exist are never removed for being late.
+ * The birth reminder is always created: once the birth is overdue it becomes
+ * "Has she given birth?", which still needs an answer however late it is.
  */
 function usefulForDays(type: ReminderTypeValue, animalType: AnimalTypeValue): number {
   const t = REMINDER_TIMING[animalType];
   if (type === "HEAT_CHECK") return 3;
   if (type === "PREGNANCY_CHECK") return t.pregnancyCheckUsefulDays;
-  return t.birthWarningDays; // until the expected birth date
+  return Infinity;
 }
 
 export type EventForPlan = { id: string; type: EventTypeValue; date: Date; createdAt: Date };

@@ -14,6 +14,8 @@ type Props = {
   birthOverdue?: boolean;
   /** Today in Nigeria, YYYY-MM-DD, for the birth date picker. */
   today?: string;
+  /** The day she was served: the birth date cannot be earlier. */
+  birthMin?: string;
   /** "hero": full-width white buttons on a coloured block. "row": small outline button in a list. */
   variant?: "hero" | "row";
 };
@@ -24,7 +26,7 @@ type Result = { ok: true } | { ok: false; error: string };
  * Done / Undo for one reminder. For heat and pregnancy checks, and for a birth that is
  * overdue, Done first asks a question; some answers record the matching event.
  */
-export function DoneButton({ id, type, done, birthOverdue = false, today, variant = "row" }: Props) {
+export function DoneButton({ id, type, done, birthOverdue = false, today, birthMin, variant = "row" }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
@@ -106,6 +108,7 @@ export function DoneButton({ id, type, done, birthOverdue = false, today, varian
           id={`birth-${id}`}
           type="date"
           value={birthDate}
+          min={birthMin}
           max={today}
           onChange={(e) => setBirthDate(e.target.value)}
           className="mt-3 block h-16 w-full rounded-2xl border-2 border-brand-800 bg-white px-4 text-xl font-bold text-ink focus:outline-none focus:ring-4 focus:ring-accent-300"

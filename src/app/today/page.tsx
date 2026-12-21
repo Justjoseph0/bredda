@@ -11,8 +11,16 @@ import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
 import { TYPE_LABELS, animalLabel, toIsoDate, todayInNigeria, type AnimalTypeValue } from "@/lib/animals";
-import { EVENT_LABELS, addDays, daysBetween, formatDate, type EventTypeValue } from "@/lib/breeding";
-import { REMINDER_LABELS, birthDateFor, isBirthOverdue, reminderLabel, type ReminderTypeValue } from "@/lib/reminders";
+import { EVENT_LABELS, addDays, computeStatus, daysBetween, formatDate, type EventTypeValue } from "@/lib/breeding";
+import {
+  REMINDER_LABELS,
+  asksAboutBirth,
+  birthDateFor,
+  isBirthOverdue,
+  reminderLabel,
+  serviceDateFor,
+  type ReminderTypeValue,
+} from "@/lib/reminders";
 
 export const metadata = { title: "Today · Bredda" };
 
@@ -56,7 +64,12 @@ async function TodayListImpl() {
       where: {
         animal: { userId: user.id },
         dueDate: { lte: dueBy },
-        OR: [{ status: "PENDING" }, { status: "DONE", completedAt: { gte: startOfToday } }],
+        OR: [
+          { status: "PENDING" },
+          { status: "DONE", completedAt: { gte: startOfToday } },
+          // "Get ready for birth" already done: asks "Has she given birth?" once overdue.
+          { type: "BIRTH_DUE", status: "DONE", resultEventId: null },
+        ],
       },
       orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
       select: {
@@ -64,9 +77,24 @@ async function TodayListImpl() {
         type: true,
         dueDate: true,
         status: true,
+        completedAt: true,
         snoozedUntil: true,
+        resultEventId: true,
         resultEvent: { select: { type: true } },
-        animal: { select: { id: true, name: true, tagNumber: true, type: true } },
+        animal: {
+          select: {
+            id: true,
+            name: true,
+            tagNumber: true,
+            type: true,
+            // Her latest events, to tell whether her cycle is still open (computeStatus).
+            breedingEvents: {
+              select: { type: true, date: true, createdAt: true },
+              orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+              take: 20,
+            },
+          },
+        },
       },
     }),
     prisma.reminder.findMany({
@@ -83,12 +111,30 @@ async function TodayListImpl() {
   ]);
   const upcoming = nextWeek.length > 0 ? nextWeek : nextOne ? [nextOne] : [];
 
-  // Oldest due date first, so the most overdue job is the one at the top.
+  // A birth reminder asks "Has she given birth?" once her birth is overdue and her cycle
+  // is still open, even if "Get ready for birth" was already marked done.
+  const asking = new Set(
+    reminders
+      .filter((r) =>
+        asksAboutBirth(
+          { type: r.type, status: r.status, dueDate: toIsoDate(r.dueDate), resultEventId: r.resultEventId },
+          computeStatus(r.animal.breedingEvents, r.animal.type, today),
+          r.animal.type,
+          today,
+        ),
+      )
+      .map((r) => r.id),
+  );
+  const isOpen = (r: (typeof reminders)[number]) => r.status === "PENDING" || asking.has(r.id);
   // "Not yet" on a birth hides that job until tomorrow; it is listed with today's answers.
   const isSnoozed = (r: (typeof reminders)[number]) =>
-    r.status === "PENDING" && r.snoozedUntil !== null && toIsoDate(r.snoozedUntil) > today;
-  const open = reminders.filter((r) => r.status === "PENDING" && !isSnoozed(r));
-  const answered = [...reminders.filter(isSnoozed), ...reminders.filter((r) => r.status === "DONE")];
+    isOpen(r) && r.snoozedUntil !== null && toIsoDate(r.snoozedUntil) > today;
+  // Oldest due date first, so the most overdue job is the one at the top.
+  const open = reminders.filter((r) => isOpen(r) && !isSnoozed(r));
+  const answered = [
+    ...reminders.filter(isSnoozed),
+    ...reminders.filter((r) => r.status === "DONE" && !isOpen(r) && r.completedAt !== null && r.completedAt >= startOfToday),
+  ];
   const [first, ...rest] = open;
   const lateCount = open.filter((r) => toIsoDate(r.dueDate) < today).length;
 
@@ -144,7 +190,7 @@ async function TodayListImpl() {
           </h2>
           <ShowMore first={3} className="divide-y divide-line border-y border-line">
             {[...rest, ...answered].map((r) => (
-              <TaskRow key={r.id} reminder={r} today={today} snoozed={isSnoozed(r)} />
+              <TaskRow key={r.id} reminder={r} today={today} snoozed={isSnoozed(r)} open={isOpen(r)} />
             ))}
           </ShowMore>
         </section>
@@ -259,6 +305,7 @@ function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: stri
           type={r.type}
           done={false}
           birthOverdue={birthOverdue(r, today)}
+          birthMin={serviceDateFor(toIsoDate(r.dueDate), r.animal.type)}
           today={today}
           variant="hero"
         />
@@ -271,8 +318,19 @@ function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: stri
  * One job in "Also today": animal, what to do, how late, and a small Done (or Undo once
  * answered). Kept quiet: grey text, red only when more than 3 days late.
  */
-function TaskRow({ reminder: r, today, snoozed }: { reminder: TodayReminder; today: string; snoozed: boolean }) {
-  const done = r.status === "DONE";
+function TaskRow({
+  reminder: r,
+  today,
+  snoozed,
+  open,
+}: {
+  reminder: TodayReminder;
+  today: string;
+  snoozed: boolean;
+  /** Still to do (a done "Get ready for birth" that now asks "Has she given birth?" counts). */
+  open: boolean;
+}) {
+  const done = !open;
   const answered = done || snoozed;
   const when = lateness(today, r.dueDate);
   return (
@@ -302,7 +360,14 @@ function TaskRow({ reminder: r, today, snoozed }: { reminder: TodayReminder; tod
               : when.text}
         </span>
       </Link>
-      <DoneButton id={r.id} type={r.type} done={answered} birthOverdue={birthOverdue(r, today)} today={today} />
+      <DoneButton
+        id={r.id}
+        type={r.type}
+        done={answered}
+        birthOverdue={birthOverdue(r, today)}
+        birthMin={serviceDateFor(toIsoDate(r.dueDate), r.animal.type)}
+        today={today}
+      />
     </li>
   );
 }

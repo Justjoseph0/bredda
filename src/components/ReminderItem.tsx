@@ -17,9 +17,11 @@ type Props = {
   birthOverdue?: boolean;
   /** Today in Nigeria, YYYY-MM-DD. */
   today?: string;
+  /** The day she was served: a birth cannot be recorded before it. */
+  birthMin?: string;
 };
 
-export function ReminderItem({ id, type, label, when, late, detail, done, canComplete, birthOverdue, today }: Props) {
+export function ReminderItem({ id, type, label, when, late, detail, done, canComplete, birthOverdue, today, birthMin }: Props) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-4">
       <div className="min-w-0 flex-1">
@@ -40,7 +42,9 @@ export function ReminderItem({ id, type, label, when, late, detail, done, canCom
           Done
         </span>
       ) : (
-        canComplete && <DoneButton id={id} type={type} done={false} birthOverdue={birthOverdue} today={today} />
+        canComplete && (
+          <DoneButton id={id} type={type} done={false} birthOverdue={birthOverdue} today={today} birthMin={birthMin} />
+        )
       )}
     </li>
   );

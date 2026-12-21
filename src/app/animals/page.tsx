@@ -14,7 +14,7 @@ import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
 import { ANIMAL_TYPES, SEX_LABELS, TYPE_LABELS, animalLabel, formatAge, toIsoDate, todayInNigeria } from "@/lib/animals";
 import { computeStatus, formatDate, relativeDays } from "@/lib/breeding";
-import { reminderLabel, reminderWhen } from "@/lib/reminders";
+import { asksAboutBirth, reminderLabel, reminderWhen } from "@/lib/reminders";
 
 export const metadata = { title: "My animals · Bredda" };
 
@@ -68,12 +68,13 @@ async function AnimalListImpl() {
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
         take: 20,
       },
-      // Her next job, shown on the row.
+      // Her next job, shown on the row. A done "Get ready for birth" counts again once
+      // her birth is overdue ("Has she given birth?").
       reminders: {
-        where: { status: "PENDING" },
+        where: { OR: [{ status: "PENDING" }, { type: "BIRTH_DUE", status: "DONE", resultEventId: null }] },
         orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
-        take: 1,
-        select: { type: true, dueDate: true },
+        take: 5,
+        select: { type: true, dueDate: true, status: true, resultEventId: true },
       },
     },
   });
@@ -114,7 +115,17 @@ async function AnimalListImpl() {
               {group.map((a) => {
                 const isFemale = a.sex === "FEMALE";
                 const status = isFemale ? computeStatus(a.breedingEvents, a.type, today) : null;
-                const next = a.reminders[0];
+                const next = a.reminders.find(
+                  (r) =>
+                    r.status === "PENDING" ||
+                    (status !== null &&
+                      asksAboutBirth(
+                        { type: r.type, status: r.status, dueDate: toIsoDate(r.dueDate), resultEventId: r.resultEventId },
+                        status,
+                        a.type,
+                        today,
+                      )),
+                );
                 const nextDue = next ? toIsoDate(next.dueDate) : null;
                 const nextLate = nextDue !== null && nextDue < today;
                 return (
