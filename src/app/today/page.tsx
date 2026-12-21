@@ -2,19 +2,22 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AnimalAvatar } from "@/components/AnimalIcon";
 import { AppShell } from "@/components/AppNav";
-import { EmptyState, ListSkeleton } from "@/components/EmptyState";
-import { CheckIcon } from "@/components/Icons";
+import { DoneButton } from "@/components/DoneButton";
+import { CheckIcon, ClockIcon, PlusIcon } from "@/components/Icons";
 import { ChevronOrSpinner } from "@/components/LinkPending";
-import { card, secondaryButton } from "@/components/styles";
-import { ReminderItem } from "@/components/ReminderItem";
 import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
-import { TYPE_LABELS, animalLabel, toIsoDate, todayInNigeria } from "@/lib/animals";
-import { formatDate } from "@/lib/breeding";
-import { REMINDER_LABELS, birthDateFor, reminderWhen } from "@/lib/reminders";
+import { TYPE_LABELS, animalLabel, toIsoDate, todayInNigeria, type AnimalTypeValue } from "@/lib/animals";
+import { addDays, daysBetween, formatDate } from "@/lib/breeding";
+import { REMINDER_LABELS, birthDateFor, type ReminderTypeValue } from "@/lib/reminders";
 
 export const metadata = { title: "Today · Bredda" };
+
+/** "Coming up" shows pending reminders due within this many days after today. */
+const UPCOMING_DAYS = 7;
+
+type AnimalRef = { id: string; name: string | null; tagNumber: string | null; type: AnimalTypeValue };
 
 export default function TodayPage() {
   return (
@@ -35,30 +38,51 @@ async function TodayListImpl() {
   // Midnight in Nigeria (UTC+1), to also show what was ticked off today.
   const startOfToday = new Date(`${today}T00:00:00+01:00`);
 
-  const reminders = await prisma.reminder.findMany({
-    where: {
-      animal: { userId: user.id },
-      dueDate: { lte: dueBy },
-      OR: [{ status: "PENDING" }, { status: "DONE", completedAt: { gte: startOfToday } }],
-    },
-    orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
-    select: {
-      id: true,
-      type: true,
-      dueDate: true,
-      status: true,
-      animal: { select: { id: true, name: true, tagNumber: true, type: true } },
-    },
-  });
+  const upcomingSelect = {
+    id: true,
+    type: true,
+    dueDate: true,
+    animal: { select: { id: true, name: true, tagNumber: true, type: true } },
+  } as const;
+  const afterToday = { animal: { userId: user.id }, status: "PENDING" as const, dueDate: { gt: dueBy } };
 
-  // Group by animal, keeping the animal with the oldest job first.
-  const groups = new Map<string, { animal: (typeof reminders)[number]["animal"]; items: typeof reminders }>();
-  for (const r of reminders) {
-    const g = groups.get(r.animal.id) ?? { animal: r.animal, items: [] };
-    g.items.push(r);
-    groups.set(r.animal.id, g);
-  }
-  const openCount = reminders.filter((r) => r.status === "PENDING").length;
+  // Today's jobs, the next 7 days, the very next reminder (shown only when the next
+  // 7 days are empty) and the animal count (for the empty screen) don't depend on
+  // each other, so load them together.
+  const [reminders, nextWeek, nextOne, animalCount] = await Promise.all([
+    prisma.reminder.findMany({
+      where: {
+        animal: { userId: user.id },
+        dueDate: { lte: dueBy },
+        OR: [{ status: "PENDING" }, { status: "DONE", completedAt: { gte: startOfToday } }],
+      },
+      orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        type: true,
+        dueDate: true,
+        status: true,
+        animal: { select: { id: true, name: true, tagNumber: true, type: true } },
+      },
+    }),
+    prisma.reminder.findMany({
+      where: { ...afterToday, dueDate: { gt: dueBy, lte: new Date(`${addDays(today, UPCOMING_DAYS)}T00:00:00Z`) } },
+      orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
+      select: upcomingSelect,
+    }),
+    prisma.reminder.findFirst({
+      where: afterToday,
+      orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
+      select: upcomingSelect,
+    }),
+    prisma.animal.count({ where: { userId: user.id } }),
+  ]);
+  const upcoming = nextWeek.length > 0 ? nextWeek : nextOne ? [nextOne] : [];
+
+  // Oldest due date first, so the most overdue job is the one at the top.
+  const open = reminders.filter((r) => r.status === "PENDING");
+  const doneToday = reminders.filter((r) => r.status === "DONE");
+  const [first, ...rest] = open;
 
   const dayName = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
@@ -69,77 +93,221 @@ async function TodayListImpl() {
 
   return (
     <div>
-      <p className="text-sm font-bold uppercase tracking-wide text-muted">{dayName}</p>
-      <h1 className="text-3xl font-extrabold tracking-tight">Today</h1>
-      <p
-        className={`mb-5 mt-3 inline-flex items-center gap-2 rounded-full px-4 py-2 text-base font-bold ${
-          openCount === 0 ? "bg-brand-50 text-brand-900" : "bg-accent-100 text-accent-900"
-        }`}
-      >
-        <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${openCount === 0 ? "bg-brand-600" : "bg-accent-500"}`} />
-        {openCount === 0 ? "Nothing left to do" : `${openCount} ${openCount === 1 ? "job" : "jobs"} to do`}
-      </p>
+      <p className="text-base font-bold uppercase tracking-wide text-muted">{dayName}</p>
+      <h1 className="mb-5 text-4xl font-extrabold tracking-tight">
+        {open.length === 0
+          ? "Today"
+          : `${open.length} ${open.length === 1 ? "job" : "jobs"} today`}
+      </h1>
 
-      {groups.size === 0 ? (
-        <EmptyState
-          icon={<CheckIcon className="h-8 w-8" />}
-          title="Nothing to do today 👍"
-          action={
-            <Link href="/animals" className={secondaryButton}>
-              Go to my animals
-            </Link>
-          }
-        >
-          Reminders appear here when you record heat or service on your animals.
-        </EmptyState>
+      {first ? (
+        <FirstJob reminder={first} today={today} />
+      ) : animalCount === 0 ? (
+        <NothingYet
+          title="Add your first animal"
+          text="Bredda tells you when to check for heat, check if she is pregnant, and get ready for birth."
+          href="/animals/new"
+          button="Add an animal"
+        />
       ) : (
-        <ul className="space-y-4">
-          {[...groups.values()].map(({ animal, items }) => (
-            <li key={animal.id} className={`${card} overflow-hidden`}>
-              <Link
-                href={`/animals/${animal.id}`}
-                className="flex min-h-16 items-center gap-3 border-b border-line px-4 py-3 active:bg-stone-50"
-              >
-                <AnimalAvatar type={animal.type} size="sm" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xl font-extrabold">{animalLabel(animal)}</span>
-                  <span className="block text-sm font-semibold text-muted">{TYPE_LABELS[animal.type].one}</span>
-                </span>
-                <ChevronOrSpinner />
-              </Link>
-              <ul className="divide-y divide-line px-4">
-                {items.map((r) => {
-                  const due = toIsoDate(r.dueDate);
-                  const when = reminderWhen(today, due);
-                  return (
-                    <ReminderItem
-                      key={r.id}
-                      id={r.id}
-                      label={REMINDER_LABELS[r.type]}
-                      when={when.text}
-                      late={when.late}
-                      detail={r.type === "BIRTH_DUE" ? `Birth expected ${formatDate(birthDateFor(due, animal.type))}` : undefined}
-                      done={r.status === "DONE"}
-                      canComplete
-                    />
-                  );
-                })}
-              </ul>
-            </li>
-          ))}
-        </ul>
+        <NothingYet
+          title={doneToday.length > 0 ? "All done for today" : "Nothing to do today"}
+          text={
+            upcoming.length > 0
+              ? "Your next job is below."
+              : "When a female is on heat or served, record it on her page. Bredda will remind you what to do next."
+          }
+          href="/animals"
+          button={upcoming.length > 0 ? "See my animals" : "Record heat or service"}
+          done
+        />
+      )}
+
+      {(rest.length > 0 || doneToday.length > 0) && (
+        <section className="mt-9">
+          <h2 className="mb-2 text-2xl font-extrabold tracking-tight">
+            {first ? "Also today" : "Done today"}
+          </h2>
+          <ul className="divide-y-2 divide-line border-y-2 border-line">
+            {rest.map((r) => (
+              <TaskRow key={r.id} reminder={r} today={today} />
+            ))}
+            {doneToday.map((r) => (
+              <TaskRow key={r.id} reminder={r} today={today} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {upcoming.length > 0 && (
+        <section className="mt-9">
+          <h2 className="mb-2 text-2xl font-extrabold tracking-tight">Coming up</h2>
+          <ul className="divide-y-2 divide-line border-y-2 border-line">
+            {upcoming.map((r) => {
+              const due = toIsoDate(r.dueDate);
+              const days = daysBetween(today, due);
+              return (
+                <li key={r.id}>
+                  <Link
+                    href={`/animals/${r.animal.id}`}
+                    className="flex min-h-20 items-center gap-3 py-3 active:bg-black/5"
+                  >
+                    <AnimalAvatar type={r.animal.type} size="md" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xl font-extrabold">{animalLabel(r.animal)}</span>
+                      <span className="block text-lg font-semibold text-ink">{REMINDER_LABELS[r.type]}</span>
+                      <span className="block text-base font-medium text-muted">{formatDate(due)}</span>
+                    </span>
+                    <span className="shrink-0 text-right leading-none">
+                      <span className="block text-3xl font-extrabold text-brand-800">{days}</span>
+                      <span className="mt-1 block text-sm font-bold uppercase tracking-wide text-muted">
+                        {days === 1 ? "day left" : "days left"}
+                      </span>
+                    </span>
+                    <ChevronOrSpinner />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
     </div>
   );
 }
 
+type TodayReminder = {
+  id: string;
+  type: ReminderTypeValue;
+  dueDate: Date;
+  status: string;
+  animal: AnimalRef;
+};
+
+/** "3 days late", "1 day late" or "Due today". */
+function lateness(today: string, dueDate: Date): { text: string; late: boolean } {
+  const late = daysBetween(toIsoDate(dueDate), today);
+  if (late <= 0) return { text: "Due today", late: false };
+  return { text: `${late} ${late === 1 ? "day" : "days"} late`, late: true };
+}
+
+function birthLine(r: Pick<TodayReminder, "type" | "dueDate" | "animal">): string | null {
+  return r.type === "BIRTH_DUE"
+    ? `Birth expected ${formatDate(birthDateFor(toIsoDate(r.dueDate), r.animal.type))}`
+    : null;
+}
+
+/** The most urgent job, big at the top: red when late, amber when due today. */
+function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: string }) {
+  const when = lateness(today, r.dueDate);
+  const extra = birthLine(r);
+  return (
+    <section
+      aria-label="Do this first"
+      className={`rounded-3xl p-5 ${when.late ? "bg-red-800 text-white" : "bg-accent-400 text-brand-950"}`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-base font-extrabold uppercase tracking-wide">Do this first</p>
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-lg font-extrabold ${
+            when.late ? "bg-white text-red-800" : "bg-brand-950 text-white"
+          }`}
+        >
+          <ClockIcon className="h-5 w-5" />
+          {when.text}
+        </span>
+      </div>
+      <p className="mt-4 text-3xl font-extrabold leading-tight">{REMINDER_LABELS[r.type]}</p>
+      <Link
+        href={`/animals/${r.animal.id}`}
+        className="mt-2 flex min-h-12 items-center gap-2 text-2xl font-bold active:opacity-70"
+      >
+        <span className="truncate underline decoration-2 underline-offset-4">{animalLabel(r.animal)}</span>
+        <span className="shrink-0 text-lg font-semibold">
+          · {TYPE_LABELS[r.animal.type].one}
+        </span>
+      </Link>
+      {extra && <p className="mt-1 text-lg font-semibold">{extra}</p>}
+      <div className="mt-5">
+        <DoneButton id={r.id} done={false} variant="hero" />
+      </div>
+    </section>
+  );
+}
+
+/** One job in "Also today": animal, what to do, how late, and Done (or Undo once done). */
+function TaskRow({ reminder: r, today }: { reminder: TodayReminder; today: string }) {
+  const done = r.status === "DONE";
+  const when = lateness(today, r.dueDate);
+  const extra = birthLine(r);
+  return (
+    <li className="flex items-center gap-3 py-4">
+      <Link href={`/animals/${r.animal.id}`} className="min-w-0 flex-1 active:opacity-70">
+        <span className={`block truncate text-xl font-extrabold ${done ? "text-muted" : ""}`}>
+          {animalLabel(r.animal)}
+        </span>
+        <span className={`block text-lg font-semibold ${done ? "text-muted line-through decoration-2" : "text-ink"}`}>
+          {REMINDER_LABELS[r.type]}
+        </span>
+        {done ? (
+          <span className="mt-1 inline-flex items-center gap-1.5 text-base font-bold text-brand-700">
+            <CheckIcon className="h-4 w-4" /> Done
+          </span>
+        ) : (
+          <span
+            className={`mt-1 inline-flex items-center gap-1.5 text-base font-extrabold ${
+              when.late ? "text-red-800" : "text-accent-900"
+            }`}
+          >
+            <ClockIcon className="h-4 w-4" /> {when.text}
+          </span>
+        )}
+        {extra && !done && <span className="block text-base font-medium text-muted">{extra}</span>}
+      </Link>
+      <DoneButton id={r.id} done={done} />
+    </li>
+  );
+}
+
+/** Shown in place of the first job when there is nothing due: what to do next, with a button. */
+function NothingYet({
+  title,
+  text,
+  href,
+  button,
+  done = false,
+}: {
+  title: string;
+  text: string;
+  href: string;
+  button: string;
+  done?: boolean;
+}) {
+  return (
+    <section className="rounded-3xl bg-brand-800 p-5 text-white">
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-brand-800">
+        {done ? <CheckIcon className="h-7 w-7" /> : <PlusIcon className="h-7 w-7" />}
+      </span>
+      <p className="mt-4 text-3xl font-extrabold leading-tight">{title}</p>
+      <p className="mt-2 text-lg font-medium">{text}</p>
+      <Link
+        href={href}
+        className="mt-5 flex h-16 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-xl font-extrabold text-brand-900 transition-transform active:scale-[0.98] active:bg-stone-100"
+      >
+        {!done && <PlusIcon className="h-6 w-6" />}
+        {button}
+      </Link>
+    </section>
+  );
+}
+
 function TodaySkeleton() {
   return (
-    <div>
-      <span aria-hidden className="block h-4 w-40 animate-pulse rounded-full bg-stone-200" />
-      <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Today</h1>
-      <span aria-hidden className="mb-5 mt-3 block h-10 w-36 animate-pulse rounded-full bg-stone-200" />
-      <ListSkeleton label="Loading today’s jobs…" rows={2} />
+    <div role="status">
+      <span className="sr-only">Loading today’s jobs…</span>
+      <span aria-hidden className="block h-5 w-44 animate-pulse rounded-full bg-stone-200" />
+      <h1 className="mb-5 text-4xl font-extrabold tracking-tight">Today</h1>
+      <span aria-hidden className="block h-64 animate-pulse rounded-3xl bg-stone-200" />
     </div>
   );
 }
