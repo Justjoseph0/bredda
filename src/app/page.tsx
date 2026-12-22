@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { DueCalculator } from "@/components/landing/DueCalculator";
 import { EarTag } from "@/components/landing/EarTag";
+import { SowPhoto } from "@/components/landing/SowPhoto";
 import { LogoMark } from "@/components/Logo";
 import { todayInNigeria } from "@/lib/animals";
 import { supportWhatsAppLink } from "@/lib/verification";
@@ -58,6 +59,8 @@ export default function Home() {
           </div>
         </section>
       </div>
+
+      <SowPhoto />
 
       {/* Below the first screen. Reads today's date and the support number for each visit. */}
       <Suspense fallback={<div className="min-h-[200svh]" aria-hidden />}>

@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import type { AnimalFormState, AnimalFormValues } from "@/app/actions/animals";
-import { ANIMAL_TYPES, SEXES, SEX_LABELS, TYPE_LABELS } from "@/lib/animals";
+import { ANIMAL_TYPES, SEXES, SEX_LABELS, TYPE_LABELS, type AnimalTypeValue } from "@/lib/animals";
 import { AnimalIcon } from "./AnimalIcon";
+import { CheckIcon } from "./Icons";
 import { card, errorBox, label, primaryButton, quietButton, textInput } from "./styles";
 
 type Props = {
@@ -29,6 +30,70 @@ const empty: AnimalFormValues = {
 const tile =
   "flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-line bg-white px-3 py-3 text-center text-lg font-bold leading-tight text-ink transition-colors has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-900 has-[:checked]:shadow-[inset_0_0_0_1px_var(--color-brand-700)] has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-accent-300";
 
+// Photos for the "What animal is it?" buttons: square, under 15 KB each (scripts/make-photos.ts).
+// The positions keep the face in view if a photo is ever shown in a box of another shape.
+const TYPE_PHOTOS: Record<AnimalTypeValue, { src: string; position: string }> = {
+  PIG: { src: "/photos/animals/pig.webp", position: "70% 50%" },
+  GOAT: { src: "/photos/animals/goat.webp", position: "39% 50%" },
+  SHEEP: { src: "/photos/animals/sheep.webp", position: "50% 100%" },
+  CATTLE: { src: "/photos/animals/cattle.webp", position: "60% 50%" },
+  RABBIT: { src: "/photos/animals/rabbit.webp", position: "100% 50%" },
+};
+
+/**
+ * A big square photo button with the name under it. Chosen: a thick dark frame, a tick in the
+ * corner and the name on a dark label, so it shows without relying on colour. If the photo
+ * cannot load (no signal), the line drawing shows instead.
+ */
+function TypeTile({ type, defaultChecked }: { type: AnimalTypeValue; defaultChecked: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const img = useRef<HTMLImageElement>(null);
+  const photo = TYPE_PHOTOS[type];
+
+  // An error that happened before the page became interactive has no handler to catch it.
+  useEffect(() => {
+    const el = img.current;
+    if (el?.complete && el.naturalWidth === 0) setFailed(true);
+  }, []);
+
+  return (
+    <label className="group flex cursor-pointer flex-col items-center gap-2 text-center">
+      <input type="radio" name="type" value={type} defaultChecked={defaultChecked} required className="sr-only" />
+      <span className="relative block aspect-square w-full rounded-2xl ring-2 ring-line transition-[box-shadow,transform] group-active:scale-[0.97] group-has-[:checked]:ring-[5px] group-has-[:checked]:ring-action group-has-[:focus-visible]:outline-4 group-has-[:focus-visible]:outline-offset-4 group-has-[:focus-visible]:outline-accent-500">
+        <span className="absolute inset-0 overflow-hidden rounded-2xl bg-brand-50">
+          {failed ? (
+            <span className="flex h-full w-full items-center justify-center text-brand-800">
+              <AnimalIcon type={type} className="h-1/2 w-1/2" />
+            </span>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- a ready-made 288 px file; no resizing needed
+            <img
+              ref={img}
+              src={photo.src}
+              alt=""
+              width={288}
+              height={288}
+              decoding="async"
+              onError={() => setFailed(true)}
+              style={{ objectPosition: photo.position }}
+              className="h-full w-full object-cover"
+            />
+          )}
+        </span>
+        <span
+          aria-hidden
+          className="absolute -right-2 -top-2 hidden h-9 w-9 items-center justify-center rounded-full border-[3px] border-white bg-accent-400 text-action shadow-card group-has-[:checked]:flex"
+        >
+          <CheckIcon className="h-5 w-5" />
+        </span>
+      </span>
+      <span className="rounded-full px-3 py-0.5 text-lg font-bold leading-tight text-ink group-has-[:checked]:bg-action group-has-[:checked]:text-paper">
+        {TYPE_LABELS[type].one}
+      </span>
+    </label>
+  );
+}
+
 export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = "/animals" }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const v = state?.values ?? initial;
@@ -44,13 +109,9 @@ export function AnimalForm({ action, initial = empty, submitLabel, cancelHref = 
 
       <fieldset>
         <legend className={label}>What animal is it?</legend>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-x-3 gap-y-4">
           {ANIMAL_TYPES.map((t) => (
-            <label key={t} className={`${tile} flex-col`}>
-              <input type="radio" name="type" value={t} defaultChecked={v.type === t} required className="sr-only" />
-              <AnimalIcon type={t} className="h-9 w-9" />
-              {TYPE_LABELS[t].one}
-            </label>
+            <TypeTile key={t} type={t} defaultChecked={v.type === t} />
           ))}
         </div>
       </fieldset>

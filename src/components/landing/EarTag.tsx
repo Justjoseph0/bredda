@@ -37,6 +37,8 @@ type Props = {
   id?: string;
   swingOnLoad?: boolean;
   swingKey?: string;
+  /** Fades the date in each time it changes (the calculator, together with its photo). */
+  fadeDue?: boolean;
   className?: string;
 };
 
@@ -48,6 +50,7 @@ export function EarTag({
   id = "tag",
   swingOnLoad = true,
   swingKey,
+  fadeDue = false,
   className = "",
 }: Props) {
   const stamp = `${id}-stamp`;
@@ -101,6 +104,8 @@ export function EarTag({
                   DUE
                 </text>
                 <text
+                  key={fadeDue ? due : undefined}
+                  className={fadeDue ? "animate-[tag-date-in_200ms_ease-out]" : undefined}
                   x="150"
                   y="312"
                   fontSize="88"

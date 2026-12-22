@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { ANIMAL_TYPES, TYPE_LABELS, type AnimalTypeValue } from "@/lib/animals";
 import { GESTATION_DAYS, addDays, daysBetween, relativeDays } from "@/lib/breeding";
 import { REMINDER_LABELS, planReminders } from "@/lib/reminders";
+import { CalculatorPhoto, useShownAnimal } from "./CalculatorPhoto";
 import { EarTag } from "./EarTag";
 
 // Pick the animal and the day she was crossed: the tag shows her due date, and the list
@@ -43,15 +44,25 @@ const spokenDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "lo
 export function DueCalculator({ today }: { today: string }) {
   const [animal, setAnimal] = useState<AnimalTypeValue>("PIG");
   const [crossed, setCrossed] = useState(today);
+  // The other animals' photos are fetched only once someone uses the calculator.
+  const [used, setUsed] = useState(false);
+  const [photos, setPhotos] = useState<Partial<Record<AnimalTypeValue, "loading" | "loaded" | "failed">>>({});
+  const setPhoto = useCallback(
+    (a: AnimalTypeValue, s: "loading" | "loaded" | "failed") => setPhotos((p) => (p[a] === s ? p : { ...p, [a]: s })),
+    [],
+  );
+  // The photo, the tag and the list follow `shown`, which waits for the new photo to be ready.
+  const shown = useShownAnimal(animal, photos);
   const ids = useId();
-  const jobs = jobsFor(animal, crossed);
+  const jobs = jobsFor(shown, crossed);
   const birth = jobs[jobs.length - 1];
-  const tag = TAG[animal];
+  const tag = TAG[shown];
   const min = addDays(today, -365);
   const max = addDays(today, 30);
 
   return (
-    // Phones: controls, tag, list. Wide screens: controls and list on the left, tag on the right.
+    // Phones: controls, photo with the tag, list. Wide screens: controls and list on the left,
+    // the photo with the tag on the right.
     <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,21rem)] md:grid-rows-[auto_auto] md:gap-x-16 md:gap-y-5">
       <div>
         <h2 className="text-[2.6rem] font-extrabold leading-[0.95] tracking-tight md:text-[3.25rem]">Work out her due date.</h2>
@@ -73,7 +84,10 @@ export function DueCalculator({ today }: { today: string }) {
                   name={`${ids}-animal`}
                   value={t}
                   checked={t === animal}
-                  onChange={() => setAnimal(t)}
+                  onChange={() => {
+                    setAnimal(t);
+                    setUsed(true);
+                  }}
                   className="sr-only"
                 />
                 {TYPE_LABELS[t].one}
@@ -94,45 +108,47 @@ export function DueCalculator({ today }: { today: string }) {
           onChange={(e) => {
             const v = e.target.value;
             if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= min && v <= max) setCrossed(v);
+            setUsed(true);
           }}
           className="mt-2 h-14 w-full max-w-xs rounded-[4px] bg-transparent px-4 text-2xl font-bold tabular-nums text-paper inset-ring-2 inset-ring-paper/55 [color-scheme:dark] transition-[box-shadow] hover:inset-ring-paper focus-visible:inset-ring-paper focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paper!"
         />
       </div>
 
-      <div className="flex justify-center md:col-start-2 md:row-span-2 md:row-start-1 md:self-center">
-        <EarTag
-          id="calc"
-          name={tag.name}
-          number={tag.number}
-          due={tagDate.format(utc(birth.date)).toUpperCase()}
-          label={`A yellow ear tag: ${tag.spoken}, tag ${tag.number}, due ${spokenDate.format(utc(birth.date))}`}
-          swingOnLoad={false}
-          swingKey={`${animal}-${crossed}`}
-          className="w-[min(62vw,14rem)] md:w-[21rem]"
+      <div className="md:col-start-2 md:row-span-2 md:row-start-1 md:self-center">
+        <CalculatorPhoto
+          shown={shown}
+          loadAll={used}
+          status={photos}
+          setStatus={setPhoto}
+          tag={(className) => (
+            <EarTag
+              id="calc"
+              name={tag.name}
+              number={tag.number}
+              due={tagDate.format(utc(birth.date)).toUpperCase()}
+              label={`A yellow ear tag: ${tag.spoken}, tag ${tag.number}, due ${spokenDate.format(utc(birth.date))}`}
+              swingOnLoad={false}
+              swingKey={`${shown}-${crossed}`}
+              fadeDue
+              className={className}
+            />
+          )}
         />
       </div>
 
       <div>
-        <ol aria-live="polite" className="max-w-xl border-t border-paper/25">
-          {jobs.map((j) => {
-            const past = daysBetween(today, j.date) < 0;
-            return (
-              <li
-                key={j.title}
-                className={`grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 border-b border-paper/25 py-2 ${past ? "opacity-60" : ""}`}
-              >
-                <span className={`text-lg ${j.birth ? "font-extrabold" : "font-bold"}`}>{j.title}</span>
-                <span className="text-right text-lg tabular-nums">
-                  <span className={j.birth ? "font-extrabold" : "font-semibold"}>
-                    <span className="hidden sm:inline">{weekday.format(utc(j.date))} </span>
-                    {dayMonthYear.format(utc(j.date))}
-                  </span>
-                  <span className="ml-3 hidden text-base text-paper-muted sm:inline">{relativeDays(today, j.date)}</span>
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        {/* The list for every animal sits in the same spot, hidden but for the one shown, so the
+            space always fits the longest list and nothing below moves when the animal changes. */}
+        <div className="grid max-w-xl">
+          <ol aria-live="polite" className="border-t border-paper/25 [grid-area:1/1]">
+            <JobRows jobs={jobs} today={today} />
+          </ol>
+          {ANIMAL_TYPES.map((a) => (
+            <ol key={a} aria-hidden className="invisible border-t border-paper/25 [grid-area:1/1]">
+              <JobRows jobs={jobsFor(a, crossed)} today={today} />
+            </ol>
+          ))}
+        </div>
         <p className="mt-4 max-w-xl text-pretty text-lg leading-snug text-paper-muted">
           Bredda keeps these dates for every animal and puts each job on your Today screen on the day.{" "}
           <Link
@@ -147,4 +163,25 @@ export function DueCalculator({ today }: { today: string }) {
 
     </div>
   );
+}
+
+function JobRows({ jobs, today }: { jobs: Job[]; today: string }) {
+  return jobs.map((j) => {
+    const past = daysBetween(today, j.date) < 0;
+    return (
+      <li
+        key={j.title}
+        className={`grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 border-b border-paper/25 py-2 ${past ? "opacity-60" : ""}`}
+      >
+        <span className={`text-lg ${j.birth ? "font-extrabold" : "font-bold"}`}>{j.title}</span>
+        <span className="text-right text-lg tabular-nums">
+          <span className={j.birth ? "font-extrabold" : "font-semibold"}>
+            <span className="hidden sm:inline">{weekday.format(utc(j.date))} </span>
+            {dayMonthYear.format(utc(j.date))}
+          </span>
+          <span className="ml-3 hidden text-base text-paper-muted sm:inline">{relativeDays(today, j.date)}</span>
+        </span>
+      </li>
+    );
+  });
 }
