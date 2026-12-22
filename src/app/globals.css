@@ -62,3 +62,24 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Landing page ear tag: swings on its hole and settles, like a real tag on a pin. */
+@keyframes tag-swing {
+  0% { transform: rotate(-10deg); }
+  22% { transform: rotate(6.5deg); }
+  42% { transform: rotate(-3.8deg); }
+  60% { transform: rotate(2.1deg); }
+  76% { transform: rotate(-1deg); }
+  90% { transform: rotate(0.4deg); }
+  100% { transform: rotate(0deg); }
+}
+/* Hover or touch: a clear swing on the stud that dies away. */
+@keyframes tag-nudge {
+  0% { transform: rotate(0deg); }
+  18% { transform: rotate(8deg); }
+  40% { transform: rotate(-5.5deg); }
+  60% { transform: rotate(3deg); }
+  78% { transform: rotate(-1.4deg); }
+  91% { transform: rotate(0.5deg); }
+  100% { transform: rotate(0deg); }
+}
