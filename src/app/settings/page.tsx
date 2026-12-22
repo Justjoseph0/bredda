@@ -9,6 +9,7 @@ import { card, secondaryButton } from "@/components/styles";
 import { measure } from "@/lib/perf";
 import { formatNigerianPhone } from "@/lib/phone";
 import { requireUser } from "@/lib/session";
+import { termiiReady } from "@/lib/verification";
 
 export const metadata = { title: "Settings · Bredda" };
 
@@ -28,17 +29,24 @@ export default function SettingsPage() {
 async function SettingsContentImpl() {
   const user = await requireUser();
   const phone = formatNigerianPhone(user.phone);
+  const sms = termiiReady();
 
   return (
     <div className="space-y-8">
       <section>
         <h2 className="mb-3 text-xl font-extrabold tracking-tight">Reminders</h2>
-        <div className={`${card} p-4`}>
-          <SmsToggle enabled={user.reminderSmsEnabled} phone={phone} />
-        </div>
-        <p className="mt-3 flex gap-2 px-1 text-base text-muted">
+        {/* No SMS can be sent until Termii is set up, so the switch is hidden. The farmer's
+            saved choice (reminderSmsEnabled) is kept as it is and applies once it is. */}
+        {sms && (
+          <div className={`${card} mb-3 p-4`}>
+            <SmsToggle enabled={user.reminderSmsEnabled} phone={phone} />
+          </div>
+        )}
+        <p className="flex gap-2 px-1 text-base text-muted">
           <SunIcon className="mt-0.5 h-5 w-5 shrink-0 text-accent-700" />
-          Reminders always show on the Today screen, whether texts are on or off.
+          {sms
+            ? "Reminders always show on the Today screen, whether texts are on or off."
+            : "Your reminders show on the Today screen each time you open Bredda."}
         </p>
       </section>
 
