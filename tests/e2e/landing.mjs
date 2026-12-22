@@ -1,6 +1,7 @@
 // Landing page: "today" in the calculator (also with the server clock a week ahead), the
 // calculator's dates for each animal, its photo (loading, switching, steady height, failures,
-// fitting a laptop screen), the sow photo, the ear tag's swing, and button states.
+// fitting a laptop screen), the sow photo, the ear tag's swing, button states, and no sideways
+// scroll at any width from 768 to 1280.
 import { chromium, devices } from "playwright";
 import { statSync } from "node:fs";
 import { BASE, WEEK_AHEAD, OUT, TODAY, DESKTOP, addDays, lagosToday, tagDate, weekdayDate, suite } from "./lib.mjs";
@@ -400,7 +401,39 @@ async function calculatorPhoto() {
 
 }
 
-for (const part of [todayAndCalculator, earTag, sowPhoto, calculatorPhoto]) {
+async function widths() {
+  // Every width from 768 to 1280: the page never scrolls sideways (the big ear tag used to
+  // push it out around 1024). Checked once settled, then while the tag swings on load and hover.
+  const p = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  await p.goto(BASE); await p.waitForLoadState("networkidle");
+  await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(1500); await p.evaluate(() => scrollTo(0, 0));
+  const wide = [];
+  for (let w = 768; w <= 1280; w++) {
+    await p.setViewportSize({ width: w, height: 800 });
+    const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (over > 0) wide.push(`${w}px: ${over}px`);
+  }
+  check(wide.length === 0, "768 to 1280px, every width: no sideways scroll", wide.slice(0, 5).join(", ") || "all 513 widths fit");
+  await p.context().close();
+
+  const sideways = () => document.documentElement.scrollWidth - innerWidth;
+  const tagRight = () => Math.round(document.querySelector("svg[role=img]").getBoundingClientRect().right - innerWidth);
+  for (const w of [768, 896, 1024, 1152, 1280]) {
+    const s = await (await b.newContext({ viewport: { width: w, height: 800 } })).newPage();
+    await s.goto(BASE);
+    let over = 0, out = -Infinity;
+    const watch = async (ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { over = Math.max(over, await s.evaluate(sideways)); out = Math.max(out, await s.evaluate(tagRight)); await s.waitForTimeout(30); } };
+    await watch(2700);
+    const box = await s.locator("svg[role=img]").first().boundingBox();
+    await s.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await watch(1900);
+    check(over <= 0, `${w}px: no sideways scroll while the tag swings`, `${over}px`);
+    check(out <= 0, `${w}px: the tag stays inside the window while it swings`, `${out}px past the edge`);
+    await s.context().close();
+  }
+}
+
+for (const part of [todayAndCalculator, earTag, widths, sowPhoto, calculatorPhoto]) {
   console.log(`\n-- ${part.name} --`);
   await part();
 }

@@ -18,7 +18,7 @@ const focusRing = "focus-visible:outline-3 focus-visible:outline-offset-4 focus-
 
 export default function Home() {
   return (
-    <main className="min-h-dvh bg-brand-800 text-paper">
+    <main className="min-h-dvh overflow-x-clip bg-brand-800 text-paper">
       <div className="mx-auto max-w-6xl px-5 md:px-10">
         <header className="flex h-20 items-center justify-between">
           <Link
@@ -39,8 +39,10 @@ export default function Home() {
 
         <section className="grid min-h-[calc(100svh-5rem)] content-center items-center gap-6 pb-12 pt-2 md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] md:gap-16 md:pb-20">
           <div className="flex justify-center md:order-2">
-            {/* On short phones the tag gives up room so the headline, line and button still fit. */}
-            <EarTag className="w-[max(8rem,min(74vw,17.5rem,calc((100svh-25.5rem)/1.25)))] shrink-0 md:w-[29.5rem]" />
+            {/* On short phones the tag gives up room so the headline, line and button still fit.
+                From md up it takes 80% of its column, leaving room to swing, and grows into the
+                page margin on wide screens, up to 29.5rem. It must never push the page sideways. */}
+            <EarTag className="w-[max(8rem,min(74vw,17.5rem,calc((100svh-25.5rem)/1.25)))] shrink-0 md:w-[min(29.5rem,calc(80%+max(0px,100vw-72rem)))]" />
           </div>
 
           <div className="md:order-1">
