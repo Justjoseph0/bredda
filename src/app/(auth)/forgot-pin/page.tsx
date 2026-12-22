@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { ForgotPinForm } from "@/components/ForgotPinForm";
 import { card, primaryButton, textLink } from "@/components/styles";
-import { supportWhatsAppLink, termiiReady } from "@/lib/verification";
+import { WhatsAppIcon } from "@/components/Icons";
+import { supportWhatsAppLink } from "@/lib/verification";
+import { verifyNowReady } from "@/lib/verifynow";
 
 export const metadata = { title: "Forgot PIN · Bredda" };
 
@@ -21,7 +23,7 @@ export default function ForgotPinPage() {
 async function ForgotPin() {
   // Read the settings when the page is opened, not when the app is built.
   await connection();
-  if (termiiReady()) return <ForgotPinForm />;
+  if (verifyNowReady()) return <ForgotPinForm />;
 
   const whatsapp = supportWhatsAppLink();
   return (
@@ -41,14 +43,5 @@ async function ForgotPin() {
         </Link>
       </p>
     </div>
-  );
-}
-
-function WhatsAppIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3.5 20.5l1.3-4.1A8.5 8.5 0 1 1 8 19.6z" />
-      <path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1c-1-.5-1.5-1-2-2l1-1-1-2z" />
-    </svg>
   );
 }

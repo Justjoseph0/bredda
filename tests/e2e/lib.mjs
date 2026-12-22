@@ -18,8 +18,10 @@ export const SUNDAY_DAYS = Number(process.env.E2E_SUNDAY_DAYS ?? 0);
 /** Fake push service: records phone reminders instead of sending them. */
 export const PUSH = "https://127.0.0.1:4998";
 export const CRON_SECRET = process.env.E2E_CRON_SECRET ?? "";
-/** Fake Termii: records SMS instead of sending them (SMS mode only). */
+/** Fake Termii: records reminder SMS instead of sending them (SMS mode only). */
 export const TERMII = "http://localhost:4999";
+/** Fake VerifyNow: makes and checks sign-up and Forgot PIN codes (SMS mode only). */
+export const VERIFYNOW = "http://127.0.0.1:4997";
 export const INVITE_CODE = "FARM2027";
 export const SUPPORT_WHATSAPP = "0809 123 4567";
 export const MODE = process.env.E2E_MODE ?? "invite";
@@ -123,11 +125,10 @@ export async function newContext(browser, opts = {}, { installGuide = false, pus
   return ctx;
 }
 
-/** The latest SMS the fake Termii got for this number (SMS mode). */
+/** The latest code the fake VerifyNow made for this number (SMS mode). */
 export async function lastCode(e164Number) {
-  const msgs = await (await fetch(`${TERMII}/messages`)).json();
-  const m = msgs.filter((x) => `+${x.to}` === e164Number).at(-1);
-  return m?.sms.match(/\b(\d{6})\b/)?.[1];
+  const sent = await (await fetch(`${VERIFYNOW}/_sent`)).json();
+  return sent.filter((x) => x.phone === e164Number).at(-1)?.code;
 }
 
 /** Signs a new farmer up and waits for Today. Works in invite mode and in SMS mode. */
@@ -142,8 +143,8 @@ export async function signUp(page, phoneNumber, pin) {
   await Promise.race([page.waitForURL("**/today"), page.locator("#code").waitFor()]);
   if (!page.url().endsWith("/today")) {
     const digits = phoneNumber.replace(/\D/g, "").replace(/^0/, "234");
+    // The 6th number sends the code by itself.
     await page.fill("#code", await lastCode(`+${digits}`));
-    await page.getByRole("button", { name: "Create account" }).click();
     await page.waitForURL("**/today");
   }
 }

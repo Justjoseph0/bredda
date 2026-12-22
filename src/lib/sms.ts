@@ -6,7 +6,7 @@ export type SmsStatusValue = "SENT" | "FAILED" | "LOGGED";
 
 export type SmsResult = {
   status: SmsStatusValue;
-  provider: "termii" | "console";
+  provider: "termii" | "console" | "verifynow";
   providerMessageId: string | null;
   response: Prisma.InputJsonValue | null;
   error: string | null;

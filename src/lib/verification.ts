@@ -1,13 +1,16 @@
 import "server-only";
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { normalizeNigerianPhone } from "./phone";
 import { hit } from "./rate-limit";
+import { verifyNowReady } from "./verifynow";
 
 // How sign-up checks a new farmer's phone, and the limits on SMS codes
-// (sign-up and Forgot PIN share them).
+// (sign-up and Forgot PIN share them). VerifyNow sends and checks the codes; Termii is only for
+// the daily reminder SMS.
 
-export const CODE_MINUTES = 10;
+/** VerifyNow's codes stop working after 60 seconds, so Bredda's do too. */
+export const CODE_SECONDS = 60;
 export const MAX_CODE_ATTEMPTS = 5;
 export const RESEND_SECONDS = 60;
 
@@ -28,10 +31,10 @@ export const LIMITS = {
 /** Code SMS the whole app may send in one day (Nigerian time), sign-up and Forgot PIN together. */
 export function codeSmsDailyLimit(): number {
   const n = Number(process.env.CODE_SMS_DAILY_LIMIT);
-  return Number.isInteger(n) && n >= 0 && process.env.CODE_SMS_DAILY_LIMIT?.trim() ? n : 100;
+  return Number.isInteger(n) && n >= 0 && process.env.CODE_SMS_DAILY_LIMIT?.trim() ? n : 30;
 }
 
-/** Termii is ready only when all three settings are there. */
+/** Termii (the daily reminder SMS only) is ready only when all three settings are there. */
 export function termiiReady(): boolean {
   return Boolean(
     process.env.TERMII_API_KEY?.trim() && process.env.TERMII_BASE_URL?.trim() && process.env.TERMII_SENDER_ID?.trim(),
@@ -43,13 +46,13 @@ function inviteCode(): string | null {
 }
 
 /**
- * sms: a code by SMS proves the number. invite: an invite code instead, until Termii is set.
+ * sms: a code by SMS (VerifyNow) proves the number. invite: an invite code instead, until VerifyNow is set.
  * closed: neither is set in production. open: neither is set while developing.
  */
 export type SignupMode = "sms" | "invite" | "closed" | "open";
 
 export function signupMode(): SignupMode {
-  if (termiiReady()) return "sms";
+  if (verifyNowReady()) return "sms";
   if (inviteCode()) return "invite";
   return process.env.NODE_ENV === "production" ? "closed" : "open";
 }
@@ -71,10 +74,6 @@ export function supportWhatsAppLink(message = "Hello, I need help with my Bredda
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
-export function newCode(): string {
-  return String(randomInt(0, 1_000_000)).padStart(6, "0");
-}
-
 /** Thrown inside a transaction to refuse a request; the transaction is rolled back. */
 export class Refused extends Error {}
 
@@ -87,11 +86,7 @@ export async function reserveCodeSms(tx: Prisma.TransactionClient, phone: string
   await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`code:${phone}`}))) AS locked`;
 
   const [last] = await tx.$queryRaw<{ at: Date | null }[]>`
-    SELECT max(at) AS at FROM (
-      SELECT max("createdAt") AS at FROM "SignupCode" WHERE "phone" = ${phone}
-      UNION ALL
-      SELECT max(c."createdAt") FROM "PinResetCode" c JOIN "User" u ON u."id" = c."userId" WHERE u."phone" = ${phone}
-    ) AS codes`;
+    SELECT max("createdAt") AS at FROM "PhoneVerification" WHERE "phone" = ${phone}`;
   if (last?.at) {
     const wait = Math.ceil((new Date(last.at).getTime() + RESEND_SECONDS * 1000 - Date.now()) / 1000);
     if (wait > 0) throw new Refused(`Please wait ${wait} seconds before asking for a new code.`);

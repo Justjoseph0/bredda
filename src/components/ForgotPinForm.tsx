@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { requestPinReset, resetPin } from "@/app/actions/pin-reset";
-import { card, errorBox, label, primaryButton, textInput, textLink } from "./styles";
+import { CodeStep } from "./CodeStep";
+import { WhatsAppIcon } from "./Icons";
+import { card, errorBox, label, primaryButton, secondaryButton, textInput, textLink } from "./styles";
 
 const pinProps = {
   type: "password",
@@ -16,71 +18,56 @@ const pinProps = {
   className: `${textInput} text-center text-2xl tracking-[0.6em]`,
 } as const;
 
+/** Forgot PIN: the number and the new PIN first, then the code (it only works for 60 seconds). */
 export function ForgotPinForm() {
   const [sent, requestAction, requesting] = useActionState(requestPinReset, undefined);
-  const [reset, resetAction, resetting] = useActionState(resetPin, undefined);
 
-  if (sent?.step !== "code") {
+  if (sent?.step === "code") {
     return (
-      <form action={requestAction} className={`${card} mt-5 space-y-6 p-5`}>
-        <p className="text-lg text-muted">Enter your phone number. We will send you a 6-number code by SMS.</p>
-        {sent?.error && (
-          <p role="alert" className={errorBox}>
-            {sent.error}
-          </p>
-        )}
-        <div>
-          <label htmlFor="phone" className={label}>
-            Phone number
-          </label>
-          <input
-            id="phone"
-            name="phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="0803 123 4567"
-            required
-            defaultValue={sent?.phone ?? ""}
-            className={textInput}
-          />
-        </div>
-        <button type="submit" disabled={requesting} className={primaryButton}>
-          {requesting ? "Please wait…" : "Send code"}
-        </button>
-        <p className="text-center text-lg text-muted">
-          <Link href="/login" className={textLink}>
-            Back to log in
-          </Link>
-        </p>
-      </form>
+      <div className="mt-5">
+        <CodeStep
+          action={resetPin}
+          first={sent}
+          intro={(phone) => (
+            <>
+              If <strong className="whitespace-nowrap">{phone}</strong> has an account, we sent a 6-number code by SMS.
+            </>
+          )}
+          submitLabel="Set new PIN"
+          restartHref="/forgot-pin"
+        />
+      </div>
     );
   }
 
   return (
-    <form action={resetAction} className={`${card} mt-5 space-y-6 p-5`}>
-      <p className="text-lg text-muted">
-        If <strong>{sent.phone}</strong> has an account, a code is on its way by SMS. It works for 10 minutes.
-      </p>
-      {reset?.error && (
+    <form action={requestAction} className={`${card} mt-5 space-y-6 p-5`}>
+      <p className="text-lg text-muted">Enter your phone number and choose a new PIN. We will send you a 6-number code by SMS.</p>
+      {sent?.error && (
         <p role="alert" className={errorBox}>
-          {reset.error}
+          {sent.error}
         </p>
       )}
-      <input type="hidden" name="phone" value={sent.phone} />
+      {sent?.whatsapp && (
+        <a href={sent.whatsapp} target="_blank" rel="noopener noreferrer" className={secondaryButton}>
+          <WhatsAppIcon />
+          Open WhatsApp
+        </a>
+      )}
       <div>
-        <label htmlFor="code" className={label}>
-          Code from the SMS
+        <label htmlFor="phone" className={label}>
+          Phone number
         </label>
         <input
-          id="code"
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="[0-9 ]{6,7}"
-          maxLength={7}
+          id="phone"
+          name="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          placeholder="0803 123 4567"
           required
-          className={`${textInput} text-center text-2xl tracking-[0.4em]`}
+          defaultValue={sent?.phone ?? ""}
+          className={textInput}
         />
       </div>
       <div>
@@ -95,14 +82,13 @@ export function ForgotPinForm() {
         </label>
         <input id="pinAgain" name="pinAgain" {...pinProps} />
       </div>
-      <button type="submit" disabled={resetting} className={primaryButton}>
-        {resetting ? "Please wait…" : "Set new PIN"}
+      <button type="submit" disabled={requesting} className={primaryButton}>
+        {requesting ? "Please wait…" : "Send code"}
       </button>
       <p className="text-center text-lg text-muted">
-        No SMS?{" "}
-        <a href="/forgot-pin" className={textLink}>
-          Ask for a new code
-        </a>
+        <Link href="/login" className={textLink}>
+          Back to log in
+        </Link>
       </p>
     </form>
   );

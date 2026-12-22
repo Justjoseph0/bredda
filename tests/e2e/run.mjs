@@ -6,7 +6,8 @@
 //
 // It starts PGlite (in memory) on 127.0.0.1:5544, applies prisma/migrations, builds the app with
 // every database variable pointed at that database, then starts `next start` on 3918 once per
-// sign-up mode (SMS with a fake Termii, invite code, closed) and runs the suites for that mode.
+// sign-up mode and runs the suites for that mode: sms (codes from a fake VerifyNow, reminder SMS
+// through a fake Termii), termii (Termii but no VerifyNow: still invite codes), invite, closed.
 // Phone reminders go to a fake push service on 127.0.0.1:4998, with fresh keys each run.
 // Screenshots and server logs go to tests/e2e/.output/.
 import { spawn, spawnSync } from "node:child_process";
@@ -18,18 +19,19 @@ import pg from "pg";
 import webpush from "web-push";
 import { startFakePush } from "./fake-push.mjs";
 import { startFakeTermii } from "./fake-termii.mjs";
+import { FAKE_VERIFYNOW, startFakeVerifyNow } from "./fake-verifynow.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const HERE = join(ROOT, "tests/e2e");
 const OUT = join(HERE, ".output");
 mkdirSync(OUT, { recursive: true });
-const PORTS = { db: 5544, app: 3918, weekAhead: 3920, sunday: 3921, monday: 3922, termii: 4999, push: 4998 };
+const PORTS = { db: 5544, app: 3918, weekAhead: 3920, sunday: 3921, monday: 3922, termii: 4999, push: 4998, verifynow: 4997 };
 const DB_URL = `postgresql://postgres:postgres@127.0.0.1:${PORTS.db}/postgres?sslmode=disable`;
 
 // Which server modes each suite has checks for. Modes run in this order: SMS first, because the
 // invite and closed checks replay requests captured in SMS mode.
 const SUITES = {
-  signup: ["sms", "invite", "closed"],
+  signup: ["sms", "termii", "invite", "closed"],
   settings: ["sms", "invite"],
   "animals-list": ["invite"],
   "add-animal": ["invite"],
@@ -40,8 +42,17 @@ const SUITES = {
   push: ["invite"],
   "cron-sms": ["sms", "invite"],
 };
+const TERMII_ENV = { TERMII_API_KEY: "fake-key", TERMII_BASE_URL: `http://127.0.0.1:${PORTS.termii}`, TERMII_SENDER_ID: "Bredda" };
 const MODES = {
-  sms: { TERMII_API_KEY: "fake-key", TERMII_BASE_URL: `http://127.0.0.1:${PORTS.termii}`, TERMII_SENDER_ID: "Bredda", INVITE_CODE: "FARM2027" },
+  sms: {
+    ...TERMII_ENV,
+    VERIFYNOW_CUSTOMER_ID: FAKE_VERIFYNOW.customerId,
+    VERIFYNOW_KEY: FAKE_VERIFYNOW.key,
+    VERIFYNOW_BASE_URL: `http://127.0.0.1:${PORTS.verifynow}`,
+    INVITE_CODE: "FARM2027",
+    SUPPORT_WHATSAPP: "0809 123 4567",
+  },
+  termii: { ...TERMII_ENV, INVITE_CODE: "FARM2027", SUPPORT_WHATSAPP: "0809 123 4567" },
   invite: { INVITE_CODE: "FARM2027", SUPPORT_WHATSAPP: "0809 123 4567" },
   closed: {},
 };
@@ -100,6 +111,7 @@ function appEnv(mode, extra = {}) {
   for (const name of Object.keys(env)) if (/database/i.test(name)) names.add(name);
   for (const name of names) env[name] = DB_URL;
   for (const name of ["TERMII_API_KEY", "TERMII_BASE_URL", "TERMII_SENDER_ID", "INVITE_CODE", "SUPPORT_WHATSAPP", "CODE_SMS_DAILY_LIMIT", "CRON_SECRET", "PUSH_TEST_ORIGIN"]) delete env[name];
+  for (const name of Object.keys(env)) if (name.startsWith("VERIFYNOW_")) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VAPID_")) delete env[name];
   return { ...env, ...SHARED, ...(mode ? MODES[mode] : {}), ...extra };
 }
@@ -205,11 +217,12 @@ if (!skipBuild) {
 // ---- 4. Suites, mode by mode ----
 const results = [];
 const push = await startFakePush(PORTS.push, TLS);
-for (const mode of ["sms", "invite", "closed"]) {
+for (const mode of ["sms", "termii", "invite", "closed"]) {
   const suites = chosen.filter((s) => SUITES[s].includes(mode));
   if (!suites.length) continue;
   console.log(`\n==== Server in ${mode} mode ====`);
-  const termii = mode === "sms" ? await startFakeTermii(PORTS.termii) : null;
+  const termii = mode === "sms" || mode === "termii" ? await startFakeTermii(PORTS.termii) : null;
+  const verifynow = mode === "sms" ? await startFakeVerifyNow(PORTS.verifynow) : null;
   const log = join(OUT, `server-${mode}.log`);
   const env = appEnv(mode);
   assertLocal(env);
@@ -248,6 +261,7 @@ for (const mode of ["sms", "invite", "closed"]) {
   await stop(app);
   for (const s of shifted) await stop(s);
   if (termii) await new Promise((r) => termii.close(r));
+  if (verifynow) await new Promise((r) => verifynow.close(r));
 }
 
 await new Promise((r) => push.close(r));

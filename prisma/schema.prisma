@@ -27,6 +27,7 @@ model User {
   animals       Animal[]
   smsLogs       SmsLog[]
   pinResetCodes PinResetCode[]
+  phoneCodes    PhoneVerification[]
   pushPhones    PushSubscription[]
   pushSends     PushSend[]
 }
@@ -244,6 +245,41 @@ model SignupCode {
   createdAt DateTime  @default(now())
 
   @@index([phone, createdAt])
+}
+
+// A sign-up or Forgot PIN code sent by VerifyNow (Message Central). VerifyNow makes the code and
+// checks it: Bredda never sees, stores or logs it, only VerifyNow's id for it. The code works only
+// for this number, this purpose and the phone that asked for it (requesterHash, from a cookie).
+model PhoneVerification {
+  id             String      @id @default(cuid())
+  // International format, e.g. +2348031234567
+  phone          String
+  purpose        CodePurpose
+  // VerifyNow's verificationId.
+  verificationId String      @unique
+  // SHA-256 of a random value kept in an httpOnly cookie on the phone that asked.
+  requesterHash  String
+  // The PIN chosen before the code (new account, or new PIN), hashed like any PIN.
+  pinHash        String
+  // Forgot PIN: the account whose PIN changes.
+  userId         String?
+  user           User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt      DateTime
+  // Tries against this code. After 5 it stops working.
+  attempts       Int         @default(0)
+  // Set when the code is used, or replaced by a newer code.
+  usedAt         DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@index([phone, createdAt])
+  @@index([userId])
+  // For deleting old rows.
+  @@index([createdAt])
+}
+
+enum CodePurpose {
+  SIGNUP
+  PIN_RESET
 }
 
 // Counters for rate limits, one row per key per time window, e.g.

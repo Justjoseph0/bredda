@@ -94,3 +94,9 @@ export const MessageIcon = ({ className = "h-6 w-6" }: P) => (
     <path d="M7.5 10h9M7.5 13h6" />
   </svg>
 );
+export const WhatsAppIcon = ({ className = "h-6 w-6" }: P) => (
+  <svg {...base} className={className}>
+    <path d="M3.5 20.5l1.3-4.1A8.5 8.5 0 1 1 8 19.6z" />
+    <path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1c-1-.5-1.5-1-2-2l1-1-1-2z" />
+  </svg>
+);

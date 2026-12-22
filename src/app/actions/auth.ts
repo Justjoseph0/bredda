@@ -4,40 +4,24 @@ import { measure } from "@/lib/perf";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { normalizeNigerianPhone } from "@/lib/phone";
-import { hashPin, hashSignupCode, isValidPin, signupCodeMatches, verifyAgainstDummy, verifyPin } from "@/lib/pin";
+import { hashPin, isValidPin, verifyAgainstDummy, verifyPin } from "@/lib/pin";
+import { checkPhoneCode, claimCode, codeStatus, latestCode, sendPhoneCode } from "@/lib/phone-code";
 import { clientIp, hit, minutesLeft, peek } from "@/lib/rate-limit";
 import { createSession, deleteSession } from "@/lib/session";
-import { recordSms, sendSms } from "@/lib/sms";
-import {
-  CODE_MINUTES,
-  LIMITS,
-  MAX_CODE_ATTEMPTS,
-  Refused,
-  SIGNUP_CLOSED,
-  inviteCodeMatches,
-  newCode,
-  reserveCodeSms,
-  signupMode,
-} from "@/lib/verification";
+import { LIMITS, SIGNUP_CLOSED, inviteCodeMatches, signupMode } from "@/lib/verification";
+import type { CodeFormState } from "@/lib/code-form";
 import type { Prisma } from "@/generated/prisma/client";
 
-export type AuthFormState = {
-  error?: string;
+export type AuthFormState = (CodeFormState & {
   /** Sent back so the phone box is not emptied after a mistake. */
   phone?: string;
-  /** SMS sign-up: the code was sent, show the code box. */
-  step?: "code";
-  /** Tells the code box to start the "Send a new code" countdown again. */
-  sentAt?: number;
-  notice?: string;
-} | undefined;
+}) | undefined;
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
 const BAD_PHONE = "Please enter a Nigerian mobile number, like 0803 123 4567.";
 const BAD_PIN = "Your PIN must be exactly 4 numbers.";
 const HAS_ACCOUNT = "This phone number already has an account. Please log in instead.";
-const WRONG_CODE = "That code is not correct, or it has expired. Check the SMS or ask for a new code.";
 
 async function signupImpl(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const mode = signupMode();
@@ -91,7 +75,7 @@ async function createAccount(
       if (claim && !(await claim(tx))) return null;
       return tx.user.create({ data: { phone, pinHash }, select: { id: true } });
     });
-    if (!user) return { step: "code", phone: rawPhone, error: WRONG_CODE };
+    if (!user) return { step: "code", phone: rawPhone, seconds: 0, expired: true, error: "This code was already used. Ask for a new one." };
     await createSession(user.id);
   } catch (e) {
     // Two sign-ups with the same number at the same moment.
@@ -101,30 +85,11 @@ async function createAccount(
   redirect("/today");
 }
 
-/** SMS sign-up, step 1 (and "Send a new code"): checks the limits, saves a hashed code, sends it. */
+/** SMS sign-up, step 1 (and "Send a new code"): checks the limits and has VerifyNow send a code. */
 async function sendSignupCode(phone: string, rawPhone: string, pinHash: string, ip: string): Promise<AuthFormState> {
-  const code = newCode();
-  try {
-    await prisma.$transaction(async (tx) => {
-      await reserveCodeSms(tx, phone, ip);
-      // Only the newest code works.
-      await tx.signupCode.updateMany({ where: { phone, usedAt: null }, data: { usedAt: new Date() } });
-      await tx.signupCode.create({
-        data: { phone, pinHash, codeHash: hashSignupCode(code), expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000) },
-      });
-    });
-  } catch (e) {
-    if (e instanceof Refused) return { error: e.message, phone: rawPhone };
-    throw e;
-  }
-
-  const message = `Bredda: your code to create your account is ${code}. It expires in ${CODE_MINUTES} minutes. Never share this code.`;
-  const result = await sendSms(phone, message);
-  await recordSms(prisma, { userId: null, phone, purpose: "SIGNUP", message: message.replace(code, "******"), result });
-  if (result.status === "FAILED") {
-    return { error: "We could not send the SMS. Please check the number and try again in a minute.", phone: rawPhone };
-  }
-  return { step: "code", phone: rawPhone, sentAt: Date.now() };
+  const sent = await sendPhoneCode({ phone, purpose: "SIGNUP", pinHash, ip });
+  if (!sent.ok) return { error: sent.error, whatsapp: sent.whatsapp, phone: rawPhone };
+  return { step: "code", phone: rawPhone, seconds: sent.seconds, sentAt: Date.now() };
 }
 
 /** SMS sign-up, step 2: the code box. "verify" checks the code; "resend" sends a new one. */
@@ -134,8 +99,8 @@ async function signupCodeImpl(_prev: AuthFormState, formData: FormData): Promise
   const phone = normalizeNigerianPhone(rawPhone);
   if (!phone) return { error: BAD_PHONE, phone: rawPhone };
 
-  // The PIN chosen in step 1 waits, hashed, on the latest code.
-  const latest = await prisma.signupCode.findFirst({ where: { phone }, orderBy: { createdAt: "desc" } });
+  // The PIN chosen in step 1 waits, hashed, with the latest code this phone asked for.
+  const latest = await latestCode(phone, "SIGNUP");
 
   if (formData.get("intent") === "resend") {
     if (!latest || latest.createdAt.getTime() < Date.now() - 60 * 60_000) {
@@ -145,29 +110,22 @@ async function signupCodeImpl(_prev: AuthFormState, formData: FormData): Promise
       return { error: HAS_ACCOUNT, phone: rawPhone };
     }
     const sent = await sendSignupCode(phone, rawPhone, latest.pinHash, await clientIp());
-    return sent?.error ? { ...sent, step: "code" } : { ...sent, notice: "A new code is on its way." };
+    return sent?.error
+      ? { ...sent, step: "code", ...codeStatus(latest) }
+      : { ...sent, notice: "A new code is on its way." };
   }
 
   const code = String(formData.get("code") ?? "").replace(/\s/g, "");
-  if (!/^\d{6}$/.test(code)) return { step: "code", phone: rawPhone, error: "The code is 6 numbers. Please check the SMS." };
-  if (!latest || latest.usedAt || latest.expiresAt <= new Date() || latest.attempts >= MAX_CODE_ATTEMPTS) {
-    return { step: "code", phone: rawPhone, error: WRONG_CODE };
+  if (!/^\d{6}$/.test(code)) {
+    return { step: "code", phone: rawPhone, ...codeStatus(latest), error: "The code is 6 numbers. Please check the SMS." };
   }
-  if (!signupCodeMatches(code, latest.codeHash)) {
-    const { attempts } = await prisma.signupCode.update({
-      where: { id: latest.id },
-      data: { attempts: { increment: 1 } },
-      select: { attempts: true },
-    });
-    const error = attempts >= MAX_CODE_ATTEMPTS ? "Too many wrong codes. Please ask for a new code." : WRONG_CODE;
-    return { step: "code", phone: rawPhone, error };
+  const checked = await checkPhoneCode(phone, "SIGNUP", code);
+  if (!checked.ok) {
+    const { seconds, error, whatsapp, expired } = checked;
+    return { step: "code", phone: rawPhone, seconds, error, whatsapp, expired };
   }
-
-  // Mark the code used only if nobody used it a moment ago, then create the account.
-  return createAccount(phone, latest.pinHash, rawPhone, async (tx) => {
-    const { count } = await tx.signupCode.updateMany({ where: { id: latest.id, usedAt: null }, data: { usedAt: new Date() } });
-    return count === 1;
-  });
+  const row = checked.row;
+  return createAccount(phone, row.pinHash, rawPhone, (tx) => claimCode(tx, row));
 }
 
 function tooManyLogins(rawPhone: string): AuthFormState {

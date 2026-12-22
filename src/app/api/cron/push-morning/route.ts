@@ -25,6 +25,7 @@ export async function GET(request: Request) {
   const cleaned = {
     counters: await deleteOldCounters(prisma),
     signupCodes: (await prisma.signupCode.deleteMany({ where: { createdAt: { lt: twoDaysAgo } } })).count,
+    phoneCodes: (await prisma.phoneVerification.deleteMany({ where: { createdAt: { lt: twoDaysAgo } } })).count,
     pushSends: await deleteOldPushSends(prisma),
   };
   return Response.json({ date: today, ...(summary ?? { skipped: "Phone reminders are not set up" }), cleaned });
