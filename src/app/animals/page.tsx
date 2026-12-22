@@ -5,6 +5,7 @@ import { AppShell } from "@/components/AppNav";
 import { ListSkeleton, NextStep } from "@/components/EmptyState";
 import { HerdIcon, PlusIcon } from "@/components/Icons";
 import { LinkPendingOverlay } from "@/components/LinkPending";
+import { InstallPrompt } from "@/components/install/InstallPrompt";
 import { StatusBadge } from "@/components/StatusBadge";
 import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
@@ -120,6 +121,8 @@ async function AnimalListImpl() {
 
   return (
     <div className="space-y-7">
+      {/* After the first animal is saved, the farmer lands here: offer to put Bredda on the phone. */}
+      <InstallPrompt />
       {ANIMAL_TYPES.map((type) => {
         // Animals with late jobs first, the latest at the top; then by name.
         const group = rows

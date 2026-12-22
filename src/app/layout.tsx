@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import Script from "next/script";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { LATERITE } from "@/lib/brand-colors";
+import { EARLY_SCRIPT } from "@/lib/install";
 import "./globals.css";
 
 // Plus Jakarta Sans, Latin letters only (27 KB), served from our own domain: no extra
@@ -32,6 +34,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <ServiceWorker />
+        {/* Keeps Chrome's install box for the install guide (src/components/install). */}
+        <Script id="install-early" strategy="beforeInteractive">
+          {EARLY_SCRIPT}
+        </Script>
       </body>
     </html>
   );

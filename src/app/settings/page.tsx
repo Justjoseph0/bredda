@@ -3,6 +3,7 @@ import { logout } from "@/app/actions/auth";
 import { AppShell } from "@/components/AppNav";
 import { ListSkeleton } from "@/components/EmptyState";
 import { SunIcon } from "@/components/Icons";
+import { InstallSettings } from "@/components/install/InstallSettings";
 import { SubmitButton } from "@/components/LinkPending";
 import { SmsToggle } from "@/components/SmsToggle";
 import { card, secondaryButton } from "@/components/styles";
@@ -49,6 +50,8 @@ async function SettingsContentImpl() {
             : "Your reminders show on the Today screen each time you open Bredda."}
         </p>
       </section>
+
+      <InstallSettings />
 
       <section>
         <h2 className="mb-3 text-xl font-extrabold tracking-tight">Account</h2>

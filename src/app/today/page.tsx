@@ -5,6 +5,7 @@ import { AppShell } from "@/components/AppNav";
 import { DoneButton } from "@/components/DoneButton";
 import { NextStep } from "@/components/EmptyState";
 import { ShowMore } from "@/components/ShowMore";
+import { InstallPrompt } from "@/components/install/InstallPrompt";
 import { CheckIcon, ClockIcon, PlusIcon } from "@/components/Icons";
 import { ChevronOrSpinner } from "@/components/LinkPending";
 import { prisma } from "@/lib/db";
@@ -155,6 +156,8 @@ async function TodayListImpl() {
 
   return (
     <div>
+      {/* Once there is an animal, offer to put Bredda on the phone. */}
+      {animalCount > 0 && <InstallPrompt />}
       <p className="text-base font-bold uppercase tracking-wide text-muted">{dayName}</p>
       <h1 className="mb-5 text-4xl font-extrabold tracking-tight">
         {open.length === 0

@@ -111,3 +111,36 @@ body {
   91% { transform: rotate(0.5deg); }
   100% { transform: rotate(0deg); }
 }
+
+/* Install guide (src/components/install/drawings.tsx): a finger slides to the button, presses
+   it, and a yellow ring shows the tap, over and over. With reduce motion the finger simply
+   rests on the button with the ring around it. */
+@keyframes install-finger {
+  0% { transform: translate(34px, 46px); opacity: 0; }
+  14% { opacity: 1; }
+  42% { transform: translate(0, 0); }
+  50% { transform: translate(1px, 3px); }
+  58%, 88% { transform: translate(0, 0); opacity: 1; }
+  100% { transform: translate(0, 0); opacity: 0; }
+}
+@keyframes install-ring {
+  0%, 48% { r: 8px; opacity: 0; }
+  52% { r: 10px; opacity: 1; }
+  82%, 100% { r: 26px; opacity: 0; }
+}
+.install-finger {
+  animation: install-finger 2.4s ease-in-out infinite;
+}
+.install-ring {
+  animation: install-ring 2.4s ease-out infinite;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .install-finger,
+  .install-ring {
+    animation: none !important;
+  }
+  .install-ring {
+    opacity: 1;
+  }
+}
