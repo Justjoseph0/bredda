@@ -62,10 +62,10 @@ export function DueCalculator({ today }: { today: string }) {
             {ANIMAL_TYPES.map((t) => (
               <label
                 key={t}
-                className={`flex h-14 cursor-pointer select-none items-center rounded-[4px] px-5 text-lg font-bold transition-colors has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#f6efe4] ${
+                className={`flex h-14 cursor-pointer select-none items-center rounded-[4px] px-5 text-lg font-bold transition-colors has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-paper ${
                   t === animal
-                    ? "bg-[#f6efe4] text-[#5a2315]"
-                    : "shadow-[inset_0_0_0_2px_rgb(246_239_228/0.55)] hover:bg-[#f6efe4]/15 hover:shadow-[inset_0_0_0_2px_#f6efe4] active:bg-[#f6efe4]/30"
+                    ? "bg-paper text-brand-900"
+                    : "inset-ring-2 inset-ring-paper/55 hover:bg-paper/15 hover:inset-ring-paper active:bg-paper/30"
                 }`}
               >
                 <input
@@ -95,7 +95,7 @@ export function DueCalculator({ today }: { today: string }) {
             const v = e.target.value;
             if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= min && v <= max) setCrossed(v);
           }}
-          className="mt-2 h-14 w-full max-w-xs rounded-[4px] bg-transparent px-4 text-2xl font-bold tabular-nums text-[#f6efe4] shadow-[inset_0_0_0_2px_rgb(246_239_228/0.55)] [color-scheme:dark] transition-shadow hover:shadow-[inset_0_0_0_2px_#f6efe4] focus-visible:shadow-[inset_0_0_0_2px_#f6efe4] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#f6efe4]!"
+          className="mt-2 h-14 w-full max-w-xs rounded-[4px] bg-transparent px-4 text-2xl font-bold tabular-nums text-paper inset-ring-2 inset-ring-paper/55 [color-scheme:dark] transition-[box-shadow] hover:inset-ring-paper focus-visible:inset-ring-paper focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paper!"
         />
       </div>
 
@@ -113,13 +113,13 @@ export function DueCalculator({ today }: { today: string }) {
       </div>
 
       <div>
-        <ol aria-live="polite" className="max-w-xl border-t border-[#f6efe4]/25">
+        <ol aria-live="polite" className="max-w-xl border-t border-paper/25">
           {jobs.map((j) => {
             const past = daysBetween(today, j.date) < 0;
             return (
               <li
                 key={j.title}
-                className={`grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 border-b border-[#f6efe4]/25 py-2 ${past ? "opacity-60" : ""}`}
+                className={`grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 border-b border-paper/25 py-2 ${past ? "opacity-60" : ""}`}
               >
                 <span className={`text-lg ${j.birth ? "font-extrabold" : "font-bold"}`}>{j.title}</span>
                 <span className="text-right text-lg tabular-nums">
@@ -127,17 +127,17 @@ export function DueCalculator({ today }: { today: string }) {
                     <span className="hidden sm:inline">{weekday.format(utc(j.date))} </span>
                     {dayMonthYear.format(utc(j.date))}
                   </span>
-                  <span className="ml-3 hidden text-base text-[#ecdacd] sm:inline">{relativeDays(today, j.date)}</span>
+                  <span className="ml-3 hidden text-base text-paper-muted sm:inline">{relativeDays(today, j.date)}</span>
                 </span>
               </li>
             );
           })}
         </ol>
-        <p className="mt-4 max-w-xl text-pretty text-lg leading-snug text-[#ecdacd]">
+        <p className="mt-4 max-w-xl text-pretty text-lg leading-snug text-paper-muted">
           Bredda keeps these dates for every animal and puts each job on your Today screen on the day.{" "}
           <Link
             href="/signup"
-            className="rounded-sm font-bold text-[#f6efe4] underline decoration-[#f6efe4]/50 decoration-2 underline-offset-4 transition-colors hover:decoration-[#f6efe4] active:text-[#f6efe4]/70 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#f6efe4]!"
+            className="rounded-sm font-bold text-paper underline decoration-paper/50 decoration-2 underline-offset-4 transition-colors hover:decoration-paper active:text-paper/70 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paper!"
           >
             Create account
           </Link>{" "}

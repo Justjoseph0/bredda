@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { CREAM, LATERITE } from "@/lib/brand-colors";
 
 // Makes Bredda installable ("Add to Home screen" / "Install app" in Chrome on Android).
 export default function manifest(): MetadataRoute.Manifest {
@@ -11,8 +12,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#f7f4ec",
-    theme_color: "#0b4a31",
+    background_color: CREAM,
+    theme_color: LATERITE,
     lang: "en",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

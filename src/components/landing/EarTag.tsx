@@ -12,9 +12,7 @@ const STUD = { x: 150, y: 64 };
 // The stud's centre, as a share of the drawing, is the point it swings from.
 const PIVOT = `${(STUD.x / W) * 100}% ${(STUD.y / H) * 100}%`;
 
-const YELLOW = "#ffcc00";
-const EDGE = "#d6a200"; // the side of the plastic
-const INK = "#1d1b16";
+// Colours come from the theme: accent-400 is the tag's yellow, accent-500 the side of the plastic.
 
 // Round head, a short wide neck, then the flag.
 const OUTLINE =
@@ -65,7 +63,7 @@ export function EarTag({
               viewBox={`0 0 ${W} ${H}`}
               role="img"
               aria-label={label}
-              className="h-auto w-full overflow-visible [filter:drop-shadow(0_6px_6px_rgb(28_8_2/0.5))]"
+              className="h-auto w-full overflow-visible drop-shadow-tag"
             >
               <defs>
                 {/* Ink that wobbles a little at the edges and misses in a few specks */}
@@ -79,15 +77,15 @@ export function EarTag({
               </defs>
 
               {/* Thickness, then the face */}
-              <path d={OUTLINE} transform="translate(3 5)" fill={EDGE} />
-              <path d={OUTLINE} fill={YELLOW} />
+              <path d={OUTLINE} transform="translate(3 5)" className="fill-accent-500" />
+              <path d={OUTLINE} className="fill-accent-400" />
 
               {/* Plain round plastic stud, same yellow */}
-              <circle cx={STUD.x + 1.2} cy={STUD.y + 2.4} r="27" fill={EDGE} />
-              <circle cx={STUD.x} cy={STUD.y} r="27" fill={YELLOW} />
+              <circle cx={STUD.x + 1.2} cy={STUD.y + 2.4} r="27" className="fill-accent-500" />
+              <circle cx={STUD.x} cy={STUD.y} r="27" className="fill-accent-400" />
 
               <g
-                fill={INK}
+                className="fill-ink"
                 opacity="0.92"
                 filter={`url(#${stamp})`}
                 fontFamily="'Arial Narrow', 'sans-serif-condensed', 'Roboto Condensed', Arial, sans-serif"

@@ -3,7 +3,7 @@ import { card } from "./styles";
 
 /**
  * Tells the farmer what to do next on an empty screen, with one big button.
- * "strong": solid green block, for a page's main message. "quiet": outlined, for a section.
+ * "strong": solid laterite block, for a page's main message. "quiet": outlined, for a section.
  */
 export function NextStep({
   title,
@@ -37,7 +37,7 @@ export function NextStep({
       <Link
         href={href}
         className={`mt-5 flex h-16 w-full items-center justify-center gap-2 rounded-2xl px-5 text-xl font-extrabold transition-transform active:scale-[0.98] ${
-          strong ? "bg-white text-brand-900 active:bg-stone-100" : "bg-brand-800 text-white active:bg-brand-900"
+          strong ? "bg-white text-brand-900 active:bg-stone-100" : "bg-action text-paper active:bg-action-press"
         }`}
       >
         {button}

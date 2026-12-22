@@ -7,8 +7,8 @@ type Kind = StatusResult["status"] | "OVERDUE";
 const STYLES: Record<Kind, { pill: string; panel: string; label: string }> = {
   OPEN: { pill: "bg-stone-200 text-stone-900", panel: "border-2 border-line bg-white text-ink", label: STATUS_LABELS.OPEN },
   SERVED: { pill: "bg-sky-800 text-white", panel: "bg-sky-800 text-white", label: STATUS_LABELS.SERVED },
-  PREGNANT: { pill: "bg-brand-700 text-white", panel: "bg-brand-800 text-white", label: STATUS_LABELS.PREGNANT },
-  DUE_SOON: { pill: "bg-accent-400 text-brand-950", panel: "bg-accent-400 text-brand-950", label: STATUS_LABELS.DUE_SOON },
+  PREGNANT: { pill: "bg-pregnant text-white", panel: "bg-pregnant text-white", label: STATUS_LABELS.PREGNANT },
+  DUE_SOON: { pill: "bg-accent-400 text-action", panel: "bg-action text-paper", label: STATUS_LABELS.DUE_SOON },
   OVERDUE: { pill: "bg-red-800 text-white", panel: "bg-red-800 text-white", label: "Overdue" },
 };
 
@@ -89,10 +89,10 @@ export function StatusPanel({
               aria-valuemax={gestation}
               aria-valuenow={Math.min(gestation, Math.max(0, day))}
               aria-valuetext={`Day ${day} of ${gestation}`}
-              className={`relative h-4 rounded-full ${kind === "DUE_SOON" ? "bg-brand-950/20" : "bg-white/30"}`}
+              className={`relative h-4 rounded-full ${"bg-white/30"}`}
             >
               <div
-                className={`h-4 rounded-full ${kind === "DUE_SOON" ? "bg-brand-950" : "bg-white"}`}
+                className={`h-4 rounded-full ${kind === "DUE_SOON" ? "bg-accent-400" : "bg-white"}`}
                 style={{ width: `${Math.max(done * 100, 4)}%` }}
               />
             </div>

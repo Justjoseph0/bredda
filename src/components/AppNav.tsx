@@ -16,7 +16,7 @@ export function AppNav({ current }: { current: AppTab | null }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(23_32_27/0.25)] backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-nav backdrop-blur"
     >
       <div className="mx-auto grid h-[4.25rem] max-w-md grid-cols-3 px-2">
         {tabs.map(({ href, label, Icon }) => {
@@ -39,7 +39,7 @@ export function AppNav({ current }: { current: AppTab | null }) {
               />
               <span
                 className={`flex h-9 w-14 items-center justify-center rounded-full transition-colors ${
-                  isAdd ? "bg-brand-800 text-white" : active ? "bg-brand-50" : ""
+                  isAdd ? "bg-action text-paper" : active ? "bg-brand-50" : ""
                 }`}
               >
                 <Icon className="h-6 w-6" />

@@ -13,11 +13,11 @@ import todayScreen from "../../public/landing/today-screen.png";
 // One idea: the ear tag, bright yellow on laterite red-brown. The tag is the only strong colour.
 
 // The ! beats the app-wide amber ring in globals.css, which would be weak on this red-brown.
-const focusRing = "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[#f6efe4]!";
+const focusRing = "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-paper!";
 
 export default function Home() {
   return (
-    <main className="min-h-dvh bg-[#6b2a1a] text-[#f6efe4]">
+    <main className="min-h-dvh bg-brand-800 text-paper">
       <div className="mx-auto max-w-6xl px-5 md:px-10">
         <header className="flex h-20 items-center justify-between">
           <Link
@@ -30,7 +30,7 @@ export default function Home() {
           </Link>
           <Link
             href="/login"
-            className={`-mr-3 inline-flex h-12 items-center rounded-[4px] px-3 text-lg font-bold underline decoration-[#f6efe4]/50 decoration-2 underline-offset-[6px] transition-colors hover:bg-[#f6efe4]/15 hover:decoration-[#f6efe4] active:bg-[#f6efe4]/30 ${focusRing}`}
+            className={`-mr-3 inline-flex h-12 items-center rounded-[4px] px-3 text-lg font-bold underline decoration-paper/50 decoration-2 underline-offset-[6px] transition-colors hover:bg-paper/15 hover:decoration-paper active:bg-paper/30 ${focusRing}`}
           >
             Log in
           </Link>
@@ -46,12 +46,12 @@ export default function Home() {
             <h1 className="text-[min(3.3rem,15.5vw)] font-extrabold leading-[0.95] tracking-tight sm:text-7xl md:text-[6.5rem]">
               Know when she’s due.
             </h1>
-            <p className="mt-5 max-w-md text-pretty text-xl leading-snug text-[#ecdacd] md:mt-7 md:text-2xl">
+            <p className="mt-5 max-w-md text-pretty text-xl leading-snug text-paper-muted md:mt-7 md:text-2xl">
               Write down the day you crossed her. Bredda tells you what to do next.
             </p>
             <Link
               href="/signup"
-              className={`mt-8 inline-flex h-16 w-full items-center justify-center rounded-[4px] bg-[#f6efe4] px-9 text-xl font-bold text-[#5a2315] transition-[background-color,color,box-shadow,transform] duration-150 hover:bg-transparent hover:text-[#f6efe4] hover:shadow-[inset_0_0_0_3px_#f6efe4] active:translate-y-0.5 active:scale-[0.98] active:bg-[#f6efe4]/25 active:text-[#f6efe4] active:shadow-[inset_0_0_0_3px_#f6efe4] sm:w-auto md:mt-10 ${focusRing}`}
+              className={`mt-8 inline-flex h-16 w-full items-center justify-center rounded-[4px] bg-paper px-9 text-xl font-bold text-brand-900 transition-[background-color,color,box-shadow,transform] duration-150 hover:bg-transparent hover:text-paper hover:inset-ring-3 hover:inset-ring-paper active:translate-y-0.5 active:scale-[0.98] active:bg-paper/25 active:text-paper active:inset-ring-3 active:inset-ring-paper sm:w-auto md:mt-10 ${focusRing}`}
             >
               Create account
             </Link>
@@ -67,7 +67,7 @@ export default function Home() {
   );
 }
 
-const rule = "border-t border-[#f6efe4]/20";
+const rule = "border-t border-paper/20";
 
 async function BelowTheFold() {
   await connection();
@@ -84,14 +84,14 @@ async function BelowTheFold() {
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 md:grid-cols-[minmax(0,1fr)_minmax(0,21rem)] md:gap-16 md:px-10 md:py-24">
           <div>
             <h2 className="text-[2.6rem] font-extrabold leading-[0.95] tracking-tight md:text-6xl">Open it each morning.</h2>
-            <p className="mt-5 max-w-md text-pretty text-xl leading-snug text-[#ecdacd] md:text-2xl">
+            <p className="mt-5 max-w-md text-pretty text-xl leading-snug text-paper-muted md:text-2xl">
               The Today screen shows which animal needs you and what to do, with the most urgent job first.
             </p>
           </div>
-          <div className="mx-auto w-[min(78vw,19rem)] overflow-hidden rounded-[2rem] border-[9px] border-[#1d1b16] bg-[#1d1b16] [filter:drop-shadow(0_6px_6px_rgb(28_8_2/0.5))] md:w-full">
+          <div className="mx-auto w-[min(78vw,19rem)] overflow-hidden rounded-[2rem] border-[9px] border-ink bg-ink drop-shadow-tag md:w-full">
             <Image
               src={todayScreen}
-              alt="Bredda's Today screen on a phone: 6 jobs, 5 late. First, a red card asks whether Nanny the goat has given birth, 5 days late, with a Mark as done button. Below, Bisi: check for heat, 4 days late."
+              alt="Bredda's Today screen on a phone: 1 job today. Do this first: check Rosie the pig for heat, due today, with a Mark as done button. Coming up: check if Amaka is pregnant in 3 days, and Rosie in 7 days."
               sizes="(min-width: 768px) 21rem, 78vw"
               className="block h-auto w-full rounded-[1.4rem]"
             />
@@ -106,17 +106,17 @@ async function BelowTheFold() {
               <LogoMark tone="light" className="h-8 w-8" />
               Bredda
             </p>
-            <p className="mt-3 text-pretty leading-snug text-[#ecdacd]">
+            <p className="mt-3 text-pretty leading-snug text-paper-muted">
               Breeding dates and reminders for pig, goat, sheep, cattle and rabbit farmers in Nigeria.
             </p>
           </div>
           <div className="max-w-sm md:text-right">
-            <p className="leading-snug text-[#ecdacd]">
+            <p className="leading-snug text-paper-muted">
               Signing up needs an invite code.
               {whatsapp && (
                 <>
                   {" "}
-                  <a href={whatsapp} className={`font-bold text-[#f6efe4] ${footerLink}`}>
+                  <a href={whatsapp} className={`font-bold text-paper ${footerLink}`}>
                     Ask us for one on WhatsApp
                   </a>
                   .
@@ -138,4 +138,4 @@ async function BelowTheFold() {
   );
 }
 
-const footerLink = `rounded-sm underline decoration-[#f6efe4]/50 decoration-2 underline-offset-4 transition-colors hover:decoration-[#f6efe4] hover:bg-[#f6efe4]/15 active:bg-[#f6efe4]/30 ${focusRing}`;
+const footerLink = `rounded-sm underline decoration-paper/50 decoration-2 underline-offset-4 transition-colors hover:decoration-paper hover:bg-paper/15 active:bg-paper/30 ${focusRing}`;

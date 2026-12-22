@@ -1,36 +1,63 @@
 @import "tailwindcss";
 
-/* Bredda colours. Deep green for the brand, warm amber as the accent, an off-white page.
-   Text colours are kept dark so they stay readable on a phone outside in strong sunlight. */
+/* Bredda colours, all of them, in one place. Laterite brown for the brand, very dark brown
+   for main buttons, ear-tag yellow for small highlights, bright red only for late jobs, on a
+   light off-white page. Text colours are kept dark so they stay readable outside in sunlight.
+   The few places that cannot read CSS (app icons, the PWA theme colour) use
+   src/lib/brand-colors.ts, which repeats these values. */
 @theme {
   --font-sans: var(--font-jakarta), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-  --color-brand-50: #eef7f1;
-  --color-brand-100: #d8eedf;
-  --color-brand-200: #b2dcc0;
-  --color-brand-500: #23885a;
-  --color-brand-600: #17714a;
-  --color-brand-700: #0f5c3c;
-  --color-brand-800: #0b4a31;
-  --color-brand-900: #083a27;
-  --color-brand-950: #04251a;
+  /* Laterite: the logo, top areas, selected tabs, links, light tints */
+  --color-brand-50: #fbf1ec;
+  --color-brand-100: #f5dfd5;
+  --color-brand-200: #e9bfad;
+  --color-brand-500: #a24a30;
+  --color-brand-600: #8a3a24;
+  --color-brand-700: #7a321f;
+  --color-brand-800: #6b2a1a;
+  --color-brand-900: #5a2315;
+  --color-brand-950: #3a160b;
 
-  --color-accent-50: #fef8ea;
-  --color-accent-100: #fdeec8;
-  --color-accent-200: #fbdd92;
-  --color-accent-300: #f8c95a;
-  --color-accent-400: #f5b52e;
-  --color-accent-500: #e99a12;
-  --color-accent-700: #9a5a05;
-  --color-accent-900: #5e3606;
+  /* Very dark brown: main buttons, with off-white text */
+  --color-action: #2b1711;
+  --color-action-press: #170c08;
 
-  --color-cream: #f7f4ec;
-  --color-line: #e6e0d2;
-  --color-ink: #17201b;
-  --color-muted: #4f5a54;
+  /* Ear-tag yellow: small highlights only */
+  --color-accent-50: #fff9e0;
+  --color-accent-100: #fff0b3;
+  --color-accent-200: #ffe680;
+  --color-accent-300: #ffd940;
+  --color-accent-400: #ffcc00;
+  --color-accent-500: #d6a200;
+  --color-accent-700: #7a5c00;
+  --color-accent-900: #4a3800;
 
-  --shadow-card: 0 1px 2px rgb(23 32 27 / 0.06), 0 4px 14px -4px rgb(23 32 27 / 0.1);
-  --shadow-lift: 0 2px 4px rgb(23 32 27 / 0.06), 0 12px 28px -8px rgb(23 32 27 / 0.18);
+  /* Late jobs (and the delete button): a bright red that never reads as the brown */
+  --color-red-50: #fff1f2;
+  --color-red-100: #ffdfe2;
+  --color-red-200: #ffc2c8;
+  --color-red-700: #d4162f;
+  --color-red-800: #c8102e;
+  --color-red-900: #9b0b22;
+
+  /* Breeding status colours that are not covered above */
+  --color-pregnant: #1d6b45;
+
+  /* Page, text and lines */
+  --color-cream: #f8f3ec;
+  --color-paper: #f6efe4; /* off-white text and buttons on laterite */
+  --color-paper-muted: #ecdacd;
+  --color-line: #e7ddd2;
+  --color-ink: #22160f;
+  --color-muted: #5d5049;
+
+  --shadow-card: 0 1px 2px rgb(43 23 17 / 0.06), 0 4px 14px -4px rgb(43 23 17 / 0.1);
+  --shadow-lift: 0 2px 4px rgb(43 23 17 / 0.06), 0 12px 28px -8px rgb(43 23 17 / 0.18);
+  --shadow-action: 0 6px 16px -6px rgb(43 23 17 / 0.6);
+  --shadow-accent: 0 6px 16px -6px rgb(214 162 0 / 0.7);
+  --shadow-nav: 0 -6px 20px -12px rgb(43 23 17 / 0.25);
+  --drop-shadow-tag: 0 6px 6px rgb(28 8 2 / 0.5); /* the ear tag and phone on the landing page */
 }
 
 :root {
@@ -47,9 +74,10 @@ body {
   @apply bg-cream font-sans text-ink antialiased;
 }
 
-/* Bigger, branded focus ring for keyboard and d-pad users. */
+/* Bigger, branded focus ring for keyboard and d-pad users. Laterite, not yellow:
+   yellow is too faint on the off-white page. */
 :focus-visible {
-  outline: 3px solid var(--color-accent-400);
+  outline: 3px solid var(--color-brand-800);
   outline-offset: 2px;
 }
 

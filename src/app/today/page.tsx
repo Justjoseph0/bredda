@@ -279,20 +279,20 @@ function birthLine(r: Pick<TodayReminder, "type" | "dueDate" | "animal">): strin
     : null;
 }
 
-/** The most urgent job, big at the top: red when late, amber when due today. */
+/** The most urgent job, big at the top: bright red when late, laterite when due today. */
 function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: string }) {
   const when = howLate(r, today);
   const extra = birthLine(r);
   return (
     <section
       aria-label="Do this first"
-      className={`rounded-3xl p-5 ${when.late ? "bg-red-800 text-white" : "bg-accent-400 text-brand-950"}`}
+      className={`rounded-3xl p-5 ${when.late ? "bg-red-800 text-white" : "bg-brand-800 text-paper"}`}
     >
       <div className="flex items-center justify-between gap-3">
         <p className="text-base font-extrabold uppercase tracking-wide">Do this first</p>
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-lg font-extrabold ${
-            when.late ? "bg-white text-red-800" : "bg-brand-950 text-white"
+            when.late ? "bg-white text-red-800" : "bg-accent-400 text-action"
           }`}
         >
           <ClockIcon className="h-5 w-5" />

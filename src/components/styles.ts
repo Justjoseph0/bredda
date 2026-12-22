@@ -1,8 +1,8 @@
 // Shared class names so every screen has the same big, easy-to-tap controls.
 const button =
   "flex h-14 w-full items-center justify-center gap-2 rounded-2xl px-5 text-lg font-bold transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60 disabled:active:scale-100";
-export const primaryButton = `${button} bg-brand-800 text-white shadow-[0_6px_16px_-6px_rgb(11_74_49/0.6)] active:bg-brand-900`;
-export const accentButton = `${button} bg-accent-400 text-brand-950 shadow-[0_6px_16px_-6px_rgb(233_154_18/0.7)] active:bg-accent-500`;
+export const primaryButton = `${button} bg-action text-paper shadow-action active:bg-action-press`;
+export const accentButton = `${button} bg-accent-400 text-action shadow-accent active:bg-accent-500`;
 export const secondaryButton = `${button} border-2 border-brand-800 bg-white text-brand-800 active:bg-brand-50`;
 export const quietButton = `${button} bg-transparent text-muted active:bg-black/5`;
 export const dangerButton = `${button} bg-red-700 text-white active:bg-red-800`;

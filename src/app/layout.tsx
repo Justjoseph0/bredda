@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ServiceWorker } from "@/components/ServiceWorker";
+import { LATERITE } from "@/lib/brand-colors";
 import "./globals.css";
 
 // Plus Jakarta Sans, Latin letters only (27 KB), served from our own domain: no extra
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0b4a31",
+  themeColor: LATERITE,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

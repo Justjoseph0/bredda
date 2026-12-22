@@ -81,7 +81,7 @@ export function DoneButton({ id, type, done, birthOverdue = false, today, birthM
       hero
         ? "bg-white text-ink active:bg-stone-100"
         : yes
-          ? "bg-brand-800 text-white active:bg-brand-900"
+          ? "bg-action text-paper active:bg-action-press"
           : "border-2 border-brand-800 bg-white text-brand-900 active:bg-brand-50"
     }`;
   const cancel = (

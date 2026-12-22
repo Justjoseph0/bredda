@@ -156,7 +156,7 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
                 </p>
                 <a
                   href="#what-happened"
-                  className="mt-4 flex h-14 w-full items-center justify-center rounded-2xl bg-brand-800 px-5 text-lg font-extrabold text-white active:bg-brand-900"
+                  className="mt-4 flex h-14 w-full items-center justify-center rounded-2xl bg-action px-5 text-lg font-extrabold text-paper active:bg-action-press"
                 >
                   Record what happened
                 </a>
