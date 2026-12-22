@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AnimalAvatar } from "@/components/AnimalIcon";
 import { AppShell } from "@/components/AppNav";
+import { TodaySkeleton } from "@/components/PageLoading";
 import { DoneButton } from "@/components/DoneButton";
 import { NextStep } from "@/components/EmptyState";
 import { ShowMore } from "@/components/ShowMore";
@@ -375,17 +376,6 @@ function TaskRow({
         today={today}
       />
     </li>
-  );
-}
-
-function TodaySkeleton() {
-  return (
-    <div role="status">
-      <span className="sr-only">Loading today’s jobs…</span>
-      <span aria-hidden className="block h-5 w-44 animate-pulse rounded-full bg-stone-200" />
-      <h1 className="mb-5 text-4xl font-extrabold tracking-tight">Today</h1>
-      <span aria-hidden className="block h-64 animate-pulse rounded-3xl bg-stone-200" />
-    </div>
   );
 }
 

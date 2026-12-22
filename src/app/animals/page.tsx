@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AnimalIcon } from "@/components/AnimalIcon";
 import { AppShell } from "@/components/AppNav";
-import { ListSkeleton, NextStep } from "@/components/EmptyState";
+import { NextStep } from "@/components/EmptyState";
+import { AnimalListSkeleton } from "@/components/PageLoading";
 import { HerdIcon, PlusIcon } from "@/components/Icons";
 import { LinkPendingOverlay } from "@/components/LinkPending";
 import { InstallPrompt } from "@/components/install/InstallPrompt";
@@ -22,7 +23,7 @@ export default function AnimalsPage() {
       <main>
         {/* Add is in the bottom bar, Log out is in Settings. */}
         <h1 className="mb-4 text-4xl font-extrabold tracking-tight">My animals</h1>
-        <Suspense fallback={<ListSkeleton label="Loading your animals…" rows={6} />}>
+        <Suspense fallback={<AnimalListSkeleton />}>
           <AnimalList />
         </Suspense>
       </main>

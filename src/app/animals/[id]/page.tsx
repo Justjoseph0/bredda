@@ -5,8 +5,9 @@ import { AnimalAvatar } from "@/components/AnimalIcon";
 import { AppShell } from "@/components/AppNav";
 import { PushPrompt } from "@/components/push/PushPrompt";
 import { DeleteEventButton } from "@/components/DeleteEventButton";
-import { ListSkeleton, NextStep } from "@/components/EmptyState";
-import { ArrowLeft, CalendarIcon, PencilIcon } from "@/components/Icons";
+import { NextStep } from "@/components/EmptyState";
+import { AnimalSkeleton, BackToAnimals } from "@/components/PageLoading";
+import { CalendarIcon, PencilIcon } from "@/components/Icons";
 import { EventLogger } from "@/components/EventLogger";
 import { LinkSpinner } from "@/components/LinkPending";
 import { ReminderItem } from "@/components/ReminderItem";
@@ -48,15 +49,10 @@ export default function AnimalPage({ params }: PageProps<"/animals/[id]">) {
   return (
     <AppShell current="/animals">
       <main>
-        <Link
-          href="/animals"
-          className="-ml-2 mb-3 inline-flex h-12 items-center gap-2 rounded-xl px-2 text-lg font-bold text-brand-800 active:bg-brand-50"
-        >
-          <ArrowLeft />
-          My animals
+        <BackToAnimals>
           <LinkSpinner />
-        </Link>
-        <Suspense fallback={<ListSkeleton label="Loading…" rows={3} />}>
+        </BackToAnimals>
+        <Suspense fallback={<AnimalSkeleton />}>
           <AnimalDetails params={params} />
         </Suspense>
         {/* Offers phone reminders after a crossing is saved here. */}

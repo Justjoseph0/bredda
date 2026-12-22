@@ -1,7 +1,10 @@
+"use client";
+
 import Link from "next/link";
 import { GearIcon, HerdIcon, PlusIcon, SunIcon } from "./Icons";
 import { IconOrSpinner, LinkPendingBar } from "./LinkPending";
 import { Logo } from "./Logo";
+import { NavPending, PendingPage, useNavTarget } from "./NavPending";
 
 export type AppTab = "/today" | "/animals" | "/animals/new" | "/settings";
 
@@ -11,8 +14,22 @@ const tabs = [
   { href: "/animals/new", label: "Add", Icon: PlusIcon },
 ] as const;
 
+/** The tab (or Settings) a screen belongs to. */
+function tabOf(pathname: string): AppTab | null {
+  if (pathname === "/today" || pathname === "/settings" || pathname === "/animals/new") return pathname;
+  if (pathname === "/animals" || pathname.startsWith("/animals/")) return "/animals";
+  return null;
+}
+
+/** The screen shown: the one just tapped while it loads, else this page's. */
+function useCurrentTab(current: AppTab | null): AppTab | null {
+  const target = useNavTarget();
+  return target ? tabOf(target) : current;
+}
+
 /** The tab bar fixed to the bottom of the screen, within thumb reach. */
-export function AppNav({ current }: { current: AppTab | null }) {
+export function AppNav({ current: page }: { current: AppTab | null }) {
+  const current = useCurrentTab(page);
   return (
     <nav
       aria-label="Main"
@@ -59,7 +76,15 @@ export function AppNav({ current }: { current: AppTab | null }) {
  * the page, and the bottom tab bar. It holds no data, so it shows instantly while the page loads.
  */
 export function AppShell({ current, children }: { current: AppTab | null; children: React.ReactNode }) {
-  const onSettings = current === "/settings";
+  return (
+    <NavPending>
+      <Shell current={current}>{children}</Shell>
+    </NavPending>
+  );
+}
+
+function Shell({ current: page, children }: { current: AppTab | null; children: React.ReactNode }) {
+  const onSettings = useCurrentTab(page) === "/settings";
   return (
     <>
       <div className="mx-auto min-h-dvh max-w-md px-4 pb-32 pt-3">
@@ -80,9 +105,9 @@ export function AppShell({ current, children }: { current: AppTab | null; childr
             </IconOrSpinner>
           </Link>
         </header>
-        {children}
+        <PendingPage>{children}</PendingPage>
       </div>
-      <AppNav current={current} />
+      <AppNav current={page} />
     </>
   );
 }

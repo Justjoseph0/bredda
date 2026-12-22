@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { logout } from "@/app/actions/auth";
 import { AppShell } from "@/components/AppNav";
-import { ListSkeleton } from "@/components/EmptyState";
+import { SettingsSkeleton } from "@/components/PageLoading";
 import { SunIcon } from "@/components/Icons";
 import { InstallSettings } from "@/components/install/InstallSettings";
 import { SubmitButton } from "@/components/LinkPending";
@@ -21,7 +21,7 @@ export default function SettingsPage() {
     <AppShell current="/settings">
       <main>
         <h1 className="mb-5 text-3xl font-extrabold tracking-tight">Settings</h1>
-        <Suspense fallback={<ListSkeleton label="Loading your settings…" rows={2} />}>
+        <Suspense fallback={<SettingsSkeleton />}>
           <SettingsContent />
         </Suspense>
       </main>

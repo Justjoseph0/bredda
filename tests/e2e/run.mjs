@@ -40,6 +40,7 @@ const SUITES = {
   install: ["invite"],
   landing: ["invite"],
   push: ["invite"],
+  nav: ["invite"],
   "cron-sms": ["sms", "invite"],
 };
 const TERMII_ENV = { TERMII_API_KEY: "fake-key", TERMII_BASE_URL: `http://127.0.0.1:${PORTS.termii}`, TERMII_SENDER_ID: "Bredda" };
