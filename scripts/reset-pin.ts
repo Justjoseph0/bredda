@@ -1,7 +1,8 @@
 // Gives a farmer a new temporary PIN, for when they cannot get an SMS code.
-//   npm run pin:reset -- 0803 123 4567
+//   npm run pin:reset -- 0803 123 4567        (dev database, DATABASE_URL)
+//   npm run pin:reset:live -- 0803 123 4567   (live database, asks you to type "live" first)
 // Asks you to confirm, sets a random 4-number PIN, shows it once, and logs the farmer
-// out on every phone. Uses DATABASE_URL from .env: that is the real database.
+// out on every phone.
 import "dotenv/config";
 import { randomInt } from "node:crypto";
 import { createInterface } from "node:readline/promises";
@@ -9,6 +10,9 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { normalizeNigerianPhone } from "../src/lib/phone";
 import { hashPin } from "../src/lib/pin-hash";
+import { isLive } from "./db-target";
+
+const LIVE = process.env.BREDDA_DB_TARGET === "live";
 
 /** A random PIN that is not easy to guess, like 1111 or 1234. */
 function temporaryPin(): string {
@@ -36,6 +40,10 @@ async function main() {
     console.log("Usage: npm run pin:reset -- 0803 123 4567");
     process.exit(1);
   }
+  if (!LIVE && isLive(process.env.DATABASE_URL)) {
+    console.log("DATABASE_URL is the live database. Use npm run pin:reset:live instead.");
+    process.exit(1);
+  }
   const phone = normalizeNigerianPhone(raw);
   if (!phone) {
     console.log(`"${raw}" is not a Nigerian mobile number.`);
@@ -57,7 +65,7 @@ async function main() {
       process.exit(1);
     }
 
-    console.log(`Database:  ${dbHost()}`);
+    console.log(`Database:  ${LIVE ? "LIVE " : "dev "}${dbHost()}`);
     console.log(`Farmer:    ${phone}`);
     console.log(`Joined:    ${user.createdAt.toISOString().slice(0, 10)}`);
     console.log(`Animals:   ${user._count.animals}`);

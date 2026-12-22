@@ -10,10 +10,12 @@
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
+    "db:deploy:live": "tsx scripts/live.ts db:deploy",
     "reminders:backfill": "tsx scripts/backfill-reminders.ts",
     "seed": "tsx scripts/seed.ts",
     "sms:log": "tsx scripts/sms-log.ts",
-    "pin:reset": "tsx scripts/reset-pin.ts"
+    "pin:reset": "tsx scripts/reset-pin.ts",
+    "pin:reset:live": "tsx scripts/live.ts pin:reset"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

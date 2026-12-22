@@ -14,6 +14,7 @@ import { normalizeNigerianPhone } from "../src/lib/phone";
 import { hashPin } from "../src/lib/pin-hash";
 import { syncReminders } from "../src/lib/reminder-sync";
 import { type ReminderTypeValue } from "../src/lib/reminders";
+import { isLive } from "./db-target";
 
 const TEST_PHONE = "08000000000";
 const TEST_PIN = "1234";
@@ -163,6 +164,11 @@ function dbHost(): string {
 const isoDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 async function main() {
+  // Never on the live database: it would replace the test farmer there.
+  if (process.env.BREDDA_DB_TARGET === "live" || isLive(process.env.DATABASE_URL)) {
+    console.error("Refusing to seed: DATABASE_URL is the live database. The seed is for dev only.");
+    process.exit(1);
+  }
   refuseInProduction();
   const phone = normalizeNigerianPhone(TEST_PHONE);
   if (!phone) throw new Error("Test phone number is not valid.");
