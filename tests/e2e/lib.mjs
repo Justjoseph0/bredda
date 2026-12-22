@@ -2,6 +2,7 @@
 // fresh local test database (PGlite) and the app, and points everything at them. A suite run on
 // its own refuses to start unless E2E_DATABASE_URL is a database on this computer.
 import { devices } from "playwright";
+import { createECDH, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import pg from "pg";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,14 @@ import { fileURLToPath } from "node:url";
 export const BASE = "http://localhost:3918";
 /** The same app with its clock a week ahead (landing page "today" test). */
 export const WEEK_AHEAD = "http://localhost:3920";
+/** The same app on the next Monday and the next Sunday (daily reminder jobs). */
+export const MONDAY = "http://localhost:3922";
+export const SUNDAY = "http://localhost:3921";
+export const MONDAY_DAYS = Number(process.env.E2E_MONDAY_DAYS ?? 0);
+export const SUNDAY_DAYS = Number(process.env.E2E_SUNDAY_DAYS ?? 0);
+/** Fake push service: records phone reminders instead of sending them. */
+export const PUSH = "https://127.0.0.1:4998";
+export const CRON_SECRET = process.env.E2E_CRON_SECRET ?? "";
 /** Fake Termii: records SMS instead of sending them (SMS mode only). */
 export const TERMII = "http://localhost:4999";
 export const INVITE_CODE = "FARM2027";
@@ -92,9 +101,10 @@ export const e164 = (three) => `+234803${three}${stamp}`;
 
 /**
  * A browser context for a phone. The install guide is marked as not due (it would cover the page
- * after the first animal), unless `installGuide` is set. `ip` keeps rate limits apart per suite.
+ * after the first animal), unless `installGuide` is set; the same for the phone reminder screen
+ * and `pushPrompt`. `ip` keeps rate limits apart per suite.
  */
-export async function newContext(browser, opts = {}, { installGuide = false, ip } = {}) {
+export async function newContext(browser, opts = {}, { installGuide = false, pushPrompt = false, ip } = {}) {
   const ctx = await browser.newContext({
     ...PIXEL_7,
     ...opts,
@@ -103,6 +113,11 @@ export async function newContext(browser, opts = {}, { installGuide = false, ip 
   if (!installGuide) {
     await ctx.addInitScript(() => {
       if (!localStorage.getItem("bredda-install")) localStorage.setItem("bredda-install", JSON.stringify({ later: 3, nextAt: 0 }));
+    });
+  }
+  if (!pushPrompt) {
+    await ctx.addInitScript(() => {
+      if (!localStorage.getItem("bredda-push")) localStorage.setItem("bredda-push", JSON.stringify({ later: 3, todayShown: true, wasOn: false }));
     });
   }
   return ctx;
@@ -170,4 +185,101 @@ export async function logEvent(page, id, label, date) {
 export async function shiftBack(db, id, days) {
   await db.query(`UPDATE "BreedingEvent" SET date = date - $2::int WHERE "animalId"=$1`, [id, days]);
   await db.query(`UPDATE "Reminder" SET "dueDate" = "dueDate" - $2::int WHERE "animalId"=$1`, [id, days]);
+}
+
+// ---- Phone reminders ----
+const b64u = (buf) => Buffer.from(buf).toString("base64url");
+
+/** Keys for a pretend phone: what a browser makes when it signs up for push. */
+export function phoneKeys() {
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  const auth = randomBytes(16);
+  return { ecdh, auth, p256dh: b64u(ecdh.getPublicKey()), authB64: b64u(auth) };
+}
+
+/** Opens a message the fake push service recorded, as the phone would (RFC 8291, aes128gcm). */
+export function openPush(keys, bodyBase64) {
+  const body = Buffer.from(bodyBase64, "base64");
+  const salt = body.subarray(0, 16);
+  const idLen = body[20];
+  const serverPublic = body.subarray(21, 21 + idLen);
+  const ciphertext = body.subarray(21 + idLen);
+  const secret = keys.ecdh.computeSecret(serverPublic);
+  const info = Buffer.concat([Buffer.from("WebPush: info\0"), keys.ecdh.getPublicKey(), serverPublic]);
+  const ikm = Buffer.from(hkdfSync("sha256", secret, keys.auth, info, 32));
+  const cek = Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16));
+  const nonce = Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12));
+  const decipher = createDecipheriv("aes-128-gcm", cek, nonce);
+  decipher.setAuthTag(ciphertext.subarray(ciphertext.length - 16));
+  const plain = Buffer.concat([decipher.update(ciphertext.subarray(0, ciphertext.length - 16)), decipher.final()]);
+  const end = plain.lastIndexOf(2);
+  return JSON.parse(plain.subarray(0, end).toString("utf8"));
+}
+
+/** What the fake push service got, oldest first. */
+export async function pushMessages() {
+  return (await fetch(`${PUSH}/messages`)).json();
+}
+
+/** Calls a daily job the way Vercel Cron does. */
+export async function runCron(base, path, secret = CRON_SECRET) {
+  const res = await fetch(`${base}/api/cron/${path}`, { headers: secret ? { authorization: `Bearer ${secret}` } : {} });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+// ---- Farmers, animals and jobs made straight in the test database (for the daily jobs) ----
+const id = (prefix) => `e2e_${prefix}_${randomBytes(6).toString("hex")}`;
+
+/** A farmer with a login that is still valid (or `expired`). Returns their ids. */
+export async function makeFarmer(db, phoneE164, { sms = false, expired = false } = {}) {
+  const userId = id("user");
+  const sessionId = id("session");
+  await db.query(
+    `INSERT INTO "User" (id, phone, "pinHash", "reminderSmsEnabled", "updatedAt") VALUES ($1, $2, 'x', $3, now())`,
+    [userId, phoneE164, sms],
+  );
+  await db.query(
+    `INSERT INTO "Session" (id, "tokenHash", "userId", "expiresAt") VALUES ($1, $2, $3, now() + ($4 || ' days')::interval)`,
+    [sessionId, id("token"), userId, expired ? "-1" : "300"],
+  );
+  return { userId, sessionId };
+}
+
+/** A female animal. `name` or `tag` (or both). */
+export async function makeAnimal(db, userId, { name = null, tag = null, type = "PIG" } = {}) {
+  const animalId = id("animal");
+  await db.query(
+    `INSERT INTO "Animal" (id, "userId", name, "tagNumber", type, sex, "dateOfBirth", "updatedAt")
+     VALUES ($1, $2, $3, $4, $5, 'FEMALE', '2023-01-01', now())`,
+    [animalId, userId, name, tag, type],
+  );
+  return animalId;
+}
+
+/** A job (reminder). `due` is YYYY-MM-DD. */
+export async function makeJob(db, animalId, type, due, { status = "PENDING", snoozedUntil = null } = {}) {
+  const reminderId = id("job");
+  await db.query(
+    `INSERT INTO "Reminder" (id, "animalId", type, "dueDate", status, "snoozedUntil", "completedAt", "updatedAt")
+     VALUES ($1, $2, $3, $4, $5, $6, $7, now())`,
+    [reminderId, animalId, type, due, status, snoozedUntil, status === "DONE" ? new Date() : null],
+  );
+  return reminderId;
+}
+
+export async function makeEvent(db, animalId, type, date) {
+  await db.query(`INSERT INTO "BreedingEvent" (id, "animalId", type, date) VALUES ($1, $2, $3, $4)`, [id("event"), animalId, type, date]);
+}
+
+/** A pretend phone signed up for reminders in this login. `kind`: push (works), gone (410) or fail (500). */
+export async function makePhone(db, { userId, sessionId }, kind = "push") {
+  const keys = phoneKeys();
+  const endpoint = `${PUSH}/${kind}/${randomBytes(8).toString("hex")}`;
+  const phoneId = id("phone");
+  await db.query(
+    `INSERT INTO "PushSubscription" (id, "userId", "sessionId", endpoint, p256dh, auth) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [phoneId, userId, sessionId, endpoint, keys.p256dh, keys.authB64],
+  );
+  return { phoneId, endpoint, path: new URL(endpoint).pathname, keys };
 }

@@ -1,39 +1,28 @@
-import { timingSafeEqual } from "node:crypto";
 import { connection } from "next/server";
 import { prisma } from "@/lib/db";
+import { cronAuthorized } from "@/lib/cron-auth";
 import { measure } from "@/lib/perf";
-import { deleteOldCounters } from "@/lib/rate-limit";
 import { todayInNigeria } from "@/lib/animals";
 import { sendDueReminders } from "@/lib/send-reminders";
-import { smsMode } from "@/lib/sms";
+import { termiiReady } from "@/lib/verification";
 
-// Vercel Cron calls this every day at 06:00 UTC (07:00 in Lagos). See vercel.json.
+// The reminder SMS. Vercel Cron calls this every day at 06:00 UTC (07:00 in Lagos). See vercel.json.
 export const maxDuration = 300;
-
-function authorized(header: string | null): boolean {
-  const secret = process.env.CRON_SECRET;
-  // Without a secret the route is closed to everyone.
-  if (!secret || !header) return false;
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const given = Buffer.from(header);
-  return expected.length === given.length && timingSafeEqual(expected, given);
-}
 
 export async function GET(request: Request) {
   await connection();
-  if (!authorized(request.headers.get("authorization"))) {
+  if (!cronAuthorized(request)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const today = todayInNigeria();
-  const summary = await measure("cron send-reminders", () => sendDueReminders(prisma, today));
-  console.log(`Reminder SMS run for ${today} (${smsMode()}):`, JSON.stringify(summary));
+  // No SMS service set up: do nothing at all. Nothing is sent, nothing is logged, and no
+  // reminder is marked as sent, so they all still go out once SMS is set up.
+  if (!termiiReady()) {
+    return Response.json({ date: today, skipped: "SMS is not set up" });
+  }
 
-  // Old rate-limit counters and sign-up codes are no longer needed.
-  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000);
-  const cleaned = {
-    counters: await deleteOldCounters(prisma),
-    signupCodes: (await prisma.signupCode.deleteMany({ where: { createdAt: { lt: twoDaysAgo } } })).count,
-  };
-  return Response.json({ date: today, mode: smsMode(), ...summary, cleaned });
+  const summary = await measure("cron send-reminders", () => sendDueReminders(prisma, today));
+  console.log(`Reminder SMS run for ${today}:`, JSON.stringify(summary));
+  return Response.json({ date: today, ...summary });
 }

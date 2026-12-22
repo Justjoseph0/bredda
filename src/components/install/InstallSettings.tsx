@@ -6,6 +6,7 @@ import { LogoMark } from "@/components/Logo";
 import { PhoneIcon } from "@/components/Icons";
 import { accentButton, card } from "@/components/styles";
 import { PROMPT_EVENT, checkInstalledApp, isInstalled, nativeInstall } from "@/lib/install";
+import { needsInstallFirst } from "@/lib/push-client";
 import type { GuideStart } from "./InstallGuide";
 
 const InstallGuide = dynamic(() => import("./InstallGuide"), { ssr: false });
@@ -19,8 +20,11 @@ function subscribe(onChange: () => void) {
   };
 }
 
-/** "Put Bredda on your phone" in Settings. Hidden once Bredda is installed. */
-export function InstallSettings() {
+/**
+ * "Put Bredda on your phone" in Settings. Hidden once Bredda is installed, and on an iPhone
+ * when the phone reminders card above already offers it (`remindersOfferIt`).
+ */
+export function InstallSettings({ remindersOfferIt = false }: { remindersOfferIt?: boolean }) {
   // Hidden until the phone says it is not installed: never flashes in the installed app.
   const installed = useSyncExternalStore(subscribe, isInstalled, () => true);
   const [knownInstalled, setKnownInstalled] = useState(false);
@@ -31,6 +35,8 @@ export function InstallSettings() {
   }, []);
 
   if ((installed || knownInstalled) && !guide) return null;
+  // Only reached after hydration (the server snapshot says installed), so reading the phone is safe.
+  if (remindersOfferIt && needsInstallFirst() && !guide) return null;
 
   async function install() {
     // The phone's own install box must open straight from the tap, before anything loads.

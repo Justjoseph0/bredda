@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AnimalAvatar } from "@/components/AnimalIcon";
 import { AppShell } from "@/components/AppNav";
+import { PushPrompt } from "@/components/push/PushPrompt";
 import { DeleteEventButton } from "@/components/DeleteEventButton";
 import { ListSkeleton, NextStep } from "@/components/EmptyState";
 import { ArrowLeft, CalendarIcon, PencilIcon } from "@/components/Icons";
@@ -58,6 +59,8 @@ export default function AnimalPage({ params }: PageProps<"/animals/[id]">) {
         <Suspense fallback={<ListSkeleton label="Loading…" rows={3} />}>
           <AnimalDetails params={params} />
         </Suspense>
+        {/* Offers phone reminders after a crossing is saved here. */}
+        <PushPrompt />
       </main>
     </AppShell>
   );

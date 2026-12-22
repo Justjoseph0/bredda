@@ -6,9 +6,11 @@ import { SunIcon } from "@/components/Icons";
 import { InstallSettings } from "@/components/install/InstallSettings";
 import { SubmitButton } from "@/components/LinkPending";
 import { SmsToggle } from "@/components/SmsToggle";
+import { PushSettings } from "@/components/push/PushSettings";
 import { card, secondaryButton } from "@/components/styles";
 import { measure } from "@/lib/perf";
 import { formatNigerianPhone } from "@/lib/phone";
+import { pushConfig } from "@/lib/push";
 import { requireUser } from "@/lib/session";
 import { termiiReady } from "@/lib/verification";
 
@@ -31,11 +33,14 @@ async function SettingsContentImpl() {
   const user = await requireUser();
   const phone = formatNigerianPhone(user.phone);
   const sms = termiiReady();
+  const push = pushConfig() !== null;
 
   return (
     <div className="space-y-8">
       <section>
         <h2 className="mb-3 text-xl font-extrabold tracking-tight">Reminders</h2>
+        {/* Phone reminders (web push), for this phone. Hidden until the server has its keys. */}
+        {push && <PushSettings />}
         {/* No SMS can be sent until Termii is set up, so the switch is hidden. The farmer's
             saved choice (reminderSmsEnabled) is kept as it is and applies once it is. */}
         {sms && (
@@ -51,7 +56,7 @@ async function SettingsContentImpl() {
         </p>
       </section>
 
-      <InstallSettings />
+      <InstallSettings remindersOfferIt={push} />
 
       <section>
         <h2 className="mb-3 text-xl font-extrabold tracking-tight">Account</h2>

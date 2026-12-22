@@ -1,0 +1,31 @@
+import { connection } from "next/server";
+import { prisma } from "@/lib/db";
+import { cronAuthorized } from "@/lib/cron-auth";
+import { measure } from "@/lib/perf";
+import { deleteOldCounters } from "@/lib/rate-limit";
+import { todayInNigeria } from "@/lib/animals";
+import { deleteOldPushSends, runPushSlot } from "@/lib/push-run";
+
+// Morning phone reminders (and the Sunday summary). Vercel Cron calls this every day at
+// 06:00 UTC, so between 07:00 and 07:59 in Lagos. See vercel.json.
+export const maxDuration = 300;
+
+export async function GET(request: Request) {
+  await connection();
+  if (!cronAuthorized(request)) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const today = todayInNigeria();
+  const summary = await measure("cron push-morning", () => runPushSlot(prisma, "MORNING", today));
+  if (summary) console.log(`Morning phone reminders for ${today}:`, JSON.stringify(summary));
+
+  // Daily tidy-up: old rate-limit counters, unused sign-up codes and old message records.
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+  const cleaned = {
+    counters: await deleteOldCounters(prisma),
+    signupCodes: (await prisma.signupCode.deleteMany({ where: { createdAt: { lt: twoDaysAgo } } })).count,
+    pushSends: await deleteOldPushSends(prisma),
+  };
+  return Response.json({ date: today, ...(summary ?? { skipped: "Phone reminders are not set up" }), cleaned });
+}

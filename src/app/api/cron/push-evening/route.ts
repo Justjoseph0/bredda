@@ -1,0 +1,22 @@
+import { connection } from "next/server";
+import { prisma } from "@/lib/db";
+import { cronAuthorized } from "@/lib/cron-auth";
+import { measure } from "@/lib/perf";
+import { todayInNigeria } from "@/lib/animals";
+import { runPushSlot } from "@/lib/push-run";
+
+// Evening phone reminders: only for jobs due today that are still not answered. Vercel Cron
+// calls this every day at 17:00 UTC, so between 18:00 and 18:59 in Lagos. See vercel.json.
+export const maxDuration = 300;
+
+export async function GET(request: Request) {
+  await connection();
+  if (!cronAuthorized(request)) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const today = todayInNigeria();
+  const summary = await measure("cron push-evening", () => runPushSlot(prisma, "EVENING", today));
+  if (summary) console.log(`Evening phone reminders for ${today}:`, JSON.stringify(summary));
+  return Response.json({ date: today, ...(summary ?? { skipped: "Phone reminders are not set up" }) });
+}

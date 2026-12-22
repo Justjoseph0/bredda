@@ -19,7 +19,7 @@ await p.goto(`${BASE}/settings`);
 await p.waitForLoadState("networkidle");
 const main = p.getByRole("main");
 const text = await main.innerText();
-const switches = (await p.getByRole("switch").count()) + (await p.getByText("SMS reminders").count());
+const switches = (await p.getByRole("switch", { name: "SMS reminders" }).count()) + (await p.getByText("SMS reminders").count());
 if (MODE === "sms") {
   check(switches > 0, "Termii set: SMS reminders switch shown");
 } else {

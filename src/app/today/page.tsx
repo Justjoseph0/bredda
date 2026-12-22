@@ -6,17 +6,18 @@ import { DoneButton } from "@/components/DoneButton";
 import { NextStep } from "@/components/EmptyState";
 import { ShowMore } from "@/components/ShowMore";
 import { InstallPrompt } from "@/components/install/InstallPrompt";
+import { PushPrompt } from "@/components/push/PushPrompt";
 import { CheckIcon, ClockIcon, PlusIcon } from "@/components/Icons";
 import { ChevronOrSpinner } from "@/components/LinkPending";
 import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
+import { jobState } from "@/lib/push-messages";
 import { requireUser } from "@/lib/session";
 import { TYPE_LABELS, animalLabel, toIsoDate, todayInNigeria, type AnimalTypeValue } from "@/lib/animals";
-import { EVENT_LABELS, addDays, computeStatus, daysBetween, formatDate, type EventTypeValue } from "@/lib/breeding";
+import { EVENT_LABELS, addDays, daysBetween, formatDate, type EventTypeValue } from "@/lib/breeding";
 import {
   RED_AFTER_DAYS_LATE,
   REMINDER_LABELS,
-  asksAboutBirth,
   jobDate,
   lateness,
   birthDateFor,
@@ -116,23 +117,12 @@ async function TodayListImpl() {
   const upcoming = nextWeek.length > 0 ? nextWeek : nextOne ? [nextOne] : [];
 
   // A birth reminder asks "Has she given birth?" once her birth is overdue and her cycle
-  // is still open, even if "Get ready for birth" was already marked done.
-  const asking = new Set(
-    reminders
-      .filter((r) =>
-        asksAboutBirth(
-          { type: r.type, status: r.status, dueDate: toIsoDate(r.dueDate), resultEventId: r.resultEventId },
-          computeStatus(r.animal.breedingEvents, r.animal.type, today),
-          r.animal.type,
-          today,
-        ),
-      )
-      .map((r) => r.id),
-  );
-  const isOpen = (r: (typeof reminders)[number]) => r.status === "PENDING" || asking.has(r.id);
-  // "Not yet" on a birth hides that job until tomorrow; it is listed with today's answers.
-  const isSnoozed = (r: (typeof reminders)[number]) =>
-    isOpen(r) && r.snoozedUntil !== null && toIsoDate(r.snoozedUntil) > today;
+  // is still open, even if "Get ready for birth" was already marked done. "Not yet" on a
+  // birth hides that job until tomorrow; it is listed with today's answers. The phone
+  // reminders use the same rule (src/lib/push-messages.ts).
+  const state = new Map(reminders.map((r) => [r.id, jobState(r, today)]));
+  const isOpen = (r: (typeof reminders)[number]) => state.get(r.id) !== "closed";
+  const isSnoozed = (r: (typeof reminders)[number]) => state.get(r.id) === "snoozed";
   // Most overdue first (by the job's date: her expected birth date for "Has she given
   // birth?"), so the most urgent job is the one at the top.
   const open = reminders
@@ -158,6 +148,8 @@ async function TodayListImpl() {
     <div>
       {/* Once there is an animal, offer to put Bredda on the phone. */}
       {animalCount > 0 && <InstallPrompt />}
+      {/* Offers phone reminders once a job is waiting or coming up (never with the install guide). */}
+      {animalCount > 0 && <PushPrompt hasJobs={open.length > 0 || upcoming.length > 0} />}
       <p className="text-base font-bold uppercase tracking-wide text-muted">{dayName}</p>
       <h1 className="mb-5 text-4xl font-extrabold tracking-tight">
         {open.length === 0

@@ -39,7 +39,13 @@ export async function deleteSession(): Promise<void> {
   store.delete(SESSION_COOKIE);
 }
 
-export type CurrentUser = { id: string; phone: string; reminderSmsEnabled: boolean };
+export type CurrentUser = {
+  id: string;
+  phone: string;
+  reminderSmsEnabled: boolean;
+  /** This login. Phone reminders belong to it, so they stop when it ends. */
+  sessionId: string;
+};
 
 /** Returns the logged-in farmer, or null. Reads the request, so render it inside <Suspense>. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
@@ -70,7 +76,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     });
   }
 
-  return session.user;
+  return { ...session.user, sessionId: session.id };
 });
 
 /** Same as getCurrentUser, but sends visitors who are not logged in to the login page. */

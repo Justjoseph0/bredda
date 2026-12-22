@@ -233,10 +233,12 @@ if (MODE === "closed") {
   check((await p.getByRole("main").innerText()).includes("Sign-up is closed"), "production with neither: sign-up closed");
   check((await p.locator("#phone").count()) === 0, "no form");
   await p.screenshot({ path: `${S}/su-closed.png` });
+  const countUsers = async () => (await db.query(`SELECT count(*)::int c FROM "User"`)).rows[0].c;
+  const before = await countUsers();
   const out = await replay(p, "signup", { [run]: run });
   check(out.includes("Sign-up is closed"), "sign-up action refuses too");
-  const created = (await db.query(`SELECT count(*)::int c FROM "User" WHERE "createdAt" > now() - interval '30 seconds'`)).rows[0].c;
-  check(created === 0, "nothing saved");
+  // Counted before and after, so farmers made by other suites a moment ago do not matter.
+  check((await countUsers()) === before, "nothing saved", { before, after: await countUsers() });
   await p.goto(`${BASE}/forgot-pin`); await settle(p);
   const t = await p.getByRole("main").innerText();
   check(t.includes("not available yet") && !t.includes("WhatsApp"), "Forgot PIN: not available, no WhatsApp button without SUPPORT_WHATSAPP", t.replace(/\n+/g, " | "));

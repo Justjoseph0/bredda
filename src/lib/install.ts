@@ -121,6 +121,11 @@ export function guideIsDue(now = Date.now()): boolean {
   return s.later < MAX_LATER && now >= s.nextAt;
 }
 
+/** The guide has not been put off with "Later" 3 times yet (whatever the wait). */
+export function guideHasTriesLeft(): boolean {
+  return readSchedule().later < MAX_LATER;
+}
+
 /** The farmer said "Later" (or closed the guide): ask again in 3 days, at most 2 more times. */
 export function remindLater(now = Date.now()) {
   const s = readSchedule();

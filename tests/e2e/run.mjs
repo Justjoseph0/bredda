@@ -7,20 +7,23 @@
 // It starts PGlite (in memory) on 127.0.0.1:5544, applies prisma/migrations, builds the app with
 // every database variable pointed at that database, then starts `next start` on 3918 once per
 // sign-up mode (SMS with a fake Termii, invite code, closed) and runs the suites for that mode.
+// Phone reminders go to a fake push service on 127.0.0.1:4998, with fresh keys each run.
 // Screenshots and server logs go to tests/e2e/.output/.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, existsSync, mkdirSync, createWriteStream } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import webpush from "web-push";
+import { startFakePush } from "./fake-push.mjs";
 import { startFakeTermii } from "./fake-termii.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const HERE = join(ROOT, "tests/e2e");
 const OUT = join(HERE, ".output");
 mkdirSync(OUT, { recursive: true });
-const PORTS = { db: 5544, app: 3918, weekAhead: 3920, termii: 4999 };
+const PORTS = { db: 5544, app: 3918, weekAhead: 3920, sunday: 3921, monday: 3922, termii: 4999, push: 4998 };
 const DB_URL = `postgresql://postgres:postgres@127.0.0.1:${PORTS.db}/postgres?sslmode=disable`;
 
 // Which server modes each suite has checks for. Modes run in this order: SMS first, because the
@@ -34,6 +37,8 @@ const SUITES = {
   births: ["invite"],
   install: ["invite"],
   landing: ["invite"],
+  push: ["invite"],
+  "cron-sms": ["sms", "invite"],
 };
 const MODES = {
   sms: { TERMII_API_KEY: "fake-key", TERMII_BASE_URL: `http://127.0.0.1:${PORTS.termii}`, TERMII_SENDER_ID: "Bredda", INVITE_CODE: "FARM2027" },
@@ -52,6 +57,34 @@ function fail(msg) {
   process.exit(2);
 }
 
+// Phone reminders: fresh test keys each run, sent to the fake push service on this computer. It
+// speaks HTTPS with a certificate made now, trusted only by the processes this runner starts.
+const vapid = webpush.generateVAPIDKeys();
+const TLS_DIR = join(OUT, "tls");
+mkdirSync(TLS_DIR, { recursive: true });
+const tlsMade = spawnSync("openssl", [
+  "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=127.0.0.1",
+  "-addext", "subjectAltName=IP:127.0.0.1",
+  "-keyout", join(TLS_DIR, "key.pem"), "-out", join(TLS_DIR, "cert.pem"),
+], { stdio: "ignore" }).status;
+if (tlsMade !== 0) fail("Could not make a test certificate with openssl.");
+const TLS = { key: readFileSync(join(TLS_DIR, "key.pem")), cert: readFileSync(join(TLS_DIR, "cert.pem")) };
+const SHARED = {
+  VAPID_PUBLIC_KEY: vapid.publicKey,
+  VAPID_PRIVATE_KEY: vapid.privateKey,
+  VAPID_SUBJECT: "https://bredda.test",
+  PUSH_TEST_ORIGIN: `https://127.0.0.1:${PORTS.push}`,
+  NODE_EXTRA_CA_CERTS: join(TLS_DIR, "cert.pem"),
+  CRON_SECRET: "e2e-cron-secret",
+};
+
+/** Days from today (in Nigeria) to the next given weekday (0 Sunday … 6 Saturday), 1 to 7. */
+function daysTo(weekday) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+  const now = new Date(`${today}T12:00:00Z`).getUTCDay();
+  return ((weekday - now + 7) % 7) || 7;
+}
+
 // ---- The app's environment: every database variable goes to the local test database ----
 // Next.js also reads .env, but a variable already set here wins, so .env cannot point the app
 // anywhere else. Any .env variable with DATABASE in its name is overridden, whatever its case.
@@ -66,8 +99,9 @@ function appEnv(mode, extra = {}) {
   }
   for (const name of Object.keys(env)) if (/database/i.test(name)) names.add(name);
   for (const name of names) env[name] = DB_URL;
-  for (const name of ["TERMII_API_KEY", "TERMII_BASE_URL", "TERMII_SENDER_ID", "INVITE_CODE", "SUPPORT_WHATSAPP", "CODE_SMS_DAILY_LIMIT"]) delete env[name];
-  return { ...env, ...(mode ? MODES[mode] : {}), ...extra };
+  for (const name of ["TERMII_API_KEY", "TERMII_BASE_URL", "TERMII_SENDER_ID", "INVITE_CODE", "SUPPORT_WHATSAPP", "CODE_SMS_DAILY_LIMIT", "CRON_SECRET", "PUSH_TEST_ORIGIN"]) delete env[name];
+  for (const name of Object.keys(env)) if (name.startsWith("VAPID_")) delete env[name];
+  return { ...env, ...SHARED, ...(mode ? MODES[mode] : {}), ...extra };
 }
 function assertLocal(env) {
   for (const [k, v] of Object.entries(env)) {
@@ -170,6 +204,7 @@ if (!skipBuild) {
 
 // ---- 4. Suites, mode by mode ----
 const results = [];
+const push = await startFakePush(PORTS.push, TLS);
 for (const mode of ["sms", "invite", "closed"]) {
   const suites = chosen.filter((s) => SUITES[s].includes(mode));
   if (!suites.length) continue;
@@ -179,24 +214,43 @@ for (const mode of ["sms", "invite", "closed"]) {
   const env = appEnv(mode);
   assertLocal(env);
   const app = start(next, ["start", "-p", String(PORTS.app)], { env, log });
-  let weekAhead = null;
-  if (mode === "invite" && suites.includes("landing")) {
-    const env2 = appEnv(mode, { NODE_OPTIONS: `--require ${join(HERE, "fake-week-later.cjs")}` });
-    weekAhead = start(next, ["start", "-p", String(PORTS.weekAhead)], { env: env2, log: join(OUT, "server-week-ahead.log") });
-    await waitFor(`http://localhost:${PORTS.weekAhead}/`);
+  // The same app with its clock moved on: a week ahead (landing page), and on the next Monday
+  // and Sunday (the daily reminder jobs).
+  const shifted = [];
+  const startShifted = async (name, port, days) => {
+    const env2 = appEnv(mode, { NODE_OPTIONS: `--require ${join(HERE, "fake-clock.cjs")}`, FAKE_CLOCK_DAYS: String(days) });
+    assertLocal(env2);
+    shifted.push(start(next, ["start", "-p", String(port)], { env: env2, log: join(OUT, `server-${name}.log`) }));
+    await waitFor(`http://localhost:${port}/`);
+  };
+  if (mode === "invite" && suites.includes("landing")) await startShifted("week-ahead", PORTS.weekAhead, 7);
+  if (mode === "invite" && suites.includes("push")) {
+    await startShifted("monday", PORTS.monday, daysTo(1));
+    await startShifted("sunday", PORTS.sunday, daysTo(0));
   }
   await waitFor(`http://localhost:${PORTS.app}/`);
   for (const s of suites) {
     console.log(`\n---- ${s} (${mode}) ----`);
     const code = await run(process.execPath, [join(HERE, `${s}.mjs`)], {
-      env: { ...process.env, E2E_MODE: mode, E2E_DATABASE_URL: DB_URL, E2E_SERVER_LOG: log },
+      env: {
+        ...process.env,
+        E2E_MODE: mode,
+        E2E_DATABASE_URL: DB_URL,
+        E2E_SERVER_LOG: log,
+        E2E_CRON_SECRET: SHARED.CRON_SECRET,
+        NODE_EXTRA_CA_CERTS: SHARED.NODE_EXTRA_CA_CERTS,
+        E2E_MONDAY_DAYS: String(daysTo(1)),
+        E2E_SUNDAY_DAYS: String(daysTo(0)),
+      },
     });
     results.push({ suite: s, mode, ok: code === 0 });
   }
   await stop(app);
-  await stop(weekAhead);
+  for (const s of shifted) await stop(s);
   if (termii) await new Promise((r) => termii.close(r));
 }
+
+await new Promise((r) => push.close(r));
 
 // ---- 5. Summary ----
 console.log("\n==== Summary ====");

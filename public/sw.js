@@ -105,3 +105,52 @@ async function trim(cache) {
   const keys = await cache.keys();
   for (let i = 0; i < keys.length - MAX_STATIC; i++) await cache.delete(keys[i]);
 }
+
+// ---- Phone reminders (web push) ----------------------------------------------------------
+// The server sends { title, body, url, tag }. The tag means a repeat of the same message
+// replaces the earlier one instead of showing twice.
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/today";
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Bredda", {
+      body: data.body || "Open Bredda to see today's jobs.",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/badge-96.png",
+      tag: data.tag || "bredda",
+      lang: "en",
+      data: { url },
+    }),
+  );
+});
+
+// Tapping it opens that animal's page, or Today. An open Bredda window is reused.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = (event.notification.data && event.notification.data.url) || "/today";
+  const target = new URL(path, self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const mine = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (mine) {
+        await mine.focus();
+        if (mine.url !== target && "navigate" in mine) {
+          try {
+            await mine.navigate(target);
+            return;
+          } catch {
+            // Not controlled by this worker yet: open a new window instead.
+          }
+        } else return;
+      }
+      await self.clients.openWindow(target);
+    })(),
+  );
+});

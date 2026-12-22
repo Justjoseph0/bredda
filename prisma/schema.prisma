@@ -27,6 +27,8 @@ model User {
   animals       Animal[]
   smsLogs       SmsLog[]
   pinResetCodes PinResetCode[]
+  pushPhones    PushSubscription[]
+  pushSends     PushSend[]
 }
 
 model Session {
@@ -37,6 +39,8 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  pushPhones PushSubscription[]
 
   @@index([userId])
 }
@@ -252,4 +256,56 @@ model RateLimit {
   @@id([key, windowStart])
   // For deleting old rows.
   @@index([windowStart])
+}
+
+// ---- Phone reminders (web push) ----
+
+// One phone (browser) that agreed to get reminders. It belongs to the login it was turned on
+// in: logging out deletes the session, and with it the phone, so nothing more is sent there.
+// The same phone used by another farmer is moved to them (endpoint is unique).
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId  String
+  session    Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  // The push service's address for this phone, and its keys for encrypting messages.
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  // Sends that failed in a row. The phone is removed after 5, or at once when the push
+  // service says it is gone.
+  failures   Int       @default(0)
+  lastSentAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([sessionId])
+}
+
+enum PushSlot {
+  MORNING
+  EVENING
+}
+
+// One reminder message per farmer per slot per day. The row is written before sending, and
+// (userId, date, slot) is unique, so a job that runs twice never sends the same one again.
+model PushSend {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The day in Nigeria.
+  date         DateTime @db.Date
+  slot         PushSlot
+  title        String
+  body         String
+  url          String
+  reminderIds  String[] @default([])
+  phonesSent   Int      @default(0)
+  phonesFailed Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, date, slot])
+  @@index([createdAt])
 }

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { logBreedingEvent } from "@/app/actions/breeding";
 import { EVENT_LABELS, type EventTypeValue } from "@/lib/breeding";
+import { CROSSING_SAVED_EVENT } from "@/lib/push-client";
 import { CheckIcon } from "./Icons";
 import { errorBox, primaryButton, quietButton, textInput } from "./styles";
 
@@ -52,6 +53,8 @@ export function EventLogger({ animalId, animalLabel, types, males, today }: Prop
       if (result.ok) {
         setOpen(null);
         setSaved(`Saved: ${EVENT_LABELS[type]}.`);
+        // A crossing is the moment to offer phone reminders (src/components/push/PushPrompt.tsx).
+        if (type === "SERVED") window.dispatchEvent(new Event(CROSSING_SAVED_EVENT));
       } else {
         setError(result.error);
       }
