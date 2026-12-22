@@ -1,6 +1,13 @@
+import Image from "next/image";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { DueCalculator } from "@/components/landing/DueCalculator";
 import { EarTag } from "@/components/landing/EarTag";
 import { LogoMark } from "@/components/Logo";
+import { todayInNigeria } from "@/lib/animals";
+import { supportWhatsAppLink } from "@/lib/verification";
+import todayScreen from "../../public/landing/today-screen.png";
 
 // Logged-in visitors are sent straight to /today by proxy.ts.
 // One idea: the ear tag, bright yellow on laterite red-brown. The tag is the only strong colour.
@@ -51,6 +58,84 @@ export default function Home() {
           </div>
         </section>
       </div>
+
+      {/* Below the first screen. Reads today's date and the support number for each visit. */}
+      <Suspense fallback={<div className="min-h-[200svh]" aria-hidden />}>
+        <BelowTheFold />
+      </Suspense>
     </main>
   );
 }
+
+const rule = "border-t border-[#f6efe4]/20";
+
+async function BelowTheFold() {
+  await connection();
+  const whatsapp = supportWhatsAppLink("Hello, I would like an invite code for Bredda.");
+  return (
+    <>
+      <section id="due-date" aria-label="Due date calculator" className={rule}>
+        <div className="mx-auto flex min-h-svh max-w-6xl flex-col justify-center px-5 py-12 md:px-10 md:py-6">
+          <DueCalculator today={todayInNigeria()} />
+        </div>
+      </section>
+
+      <section aria-label="The Today screen" className={rule}>
+        <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 md:grid-cols-[minmax(0,1fr)_minmax(0,21rem)] md:gap-16 md:px-10 md:py-24">
+          <div>
+            <h2 className="text-[2.6rem] font-extrabold leading-[0.95] tracking-tight md:text-6xl">Open it each morning.</h2>
+            <p className="mt-5 max-w-md text-pretty text-xl leading-snug text-[#ecdacd] md:text-2xl">
+              The Today screen shows which animal needs you and what to do, with the most urgent job first.
+            </p>
+          </div>
+          <div className="mx-auto w-[min(78vw,19rem)] overflow-hidden rounded-[2rem] border-[9px] border-[#1d1b16] bg-[#1d1b16] [filter:drop-shadow(0_6px_6px_rgb(28_8_2/0.5))] md:w-full">
+            <Image
+              src={todayScreen}
+              alt="Bredda's Today screen on a phone: 6 jobs, 5 late. First, a red card asks whether Nanny the goat has given birth, 5 days late, with a Mark as done button. Below, Bisi: check for heat, 4 days late."
+              sizes="(min-width: 768px) 21rem, 78vw"
+              className="block h-auto w-full rounded-[1.4rem]"
+            />
+          </div>
+        </div>
+      </section>
+
+      <footer className={rule}>
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 text-lg md:flex-row md:items-start md:justify-between md:px-10">
+          <div className="max-w-md">
+            <p className="inline-flex items-center gap-2.5 text-xl font-extrabold tracking-tight">
+              <LogoMark tone="light" className="h-8 w-8" />
+              Bredda
+            </p>
+            <p className="mt-3 text-pretty leading-snug text-[#ecdacd]">
+              Breeding dates and reminders for pig, goat, sheep, cattle and rabbit farmers in Nigeria.
+            </p>
+          </div>
+          <div className="max-w-sm md:text-right">
+            <p className="leading-snug text-[#ecdacd]">
+              Signing up needs an invite code.
+              {whatsapp && (
+                <>
+                  {" "}
+                  <a href={whatsapp} className={`font-bold text-[#f6efe4] ${footerLink}`}>
+                    Ask us for one on WhatsApp
+                  </a>
+                  .
+                </>
+              )}
+            </p>
+            <p className="mt-3 flex gap-6 md:justify-end">
+              <Link href="/signup" className={`font-bold ${footerLink}`}>
+                Create account
+              </Link>
+              <Link href="/login" className={`font-bold ${footerLink}`}>
+                Log in
+              </Link>
+            </p>
+          </div>
+        </div>
+      </footer>
+    </>
+  );
+}
+
+const footerLink = `rounded-sm underline decoration-[#f6efe4]/50 decoration-2 underline-offset-4 transition-colors hover:decoration-[#f6efe4] hover:bg-[#f6efe4]/15 active:bg-[#f6efe4]/30 ${focusRing}`;

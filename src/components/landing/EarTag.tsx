@@ -1,7 +1,8 @@
 // A yellow plastic ear tag, like the ones on a pig's ear. Plain SVG: a few KB, sharp at any size.
 // Matte, flat colour; its thickness shows as a darker edge on the lower right.
-// It swings on its stud once when the page loads and nudges when hovered or touched.
-// Both use motion-safe:, so nothing moves for people who turn motion off.
+// It can swing on its stud once when the page loads, and swings when hovered, touched,
+// or when `swingKey` changes (the calculator changes it when the date changes).
+// All of it sits behind motion-safe:, so nothing moves for people who turn motion off.
 
 import { TagNudge } from "./TagNudge";
 
@@ -22,23 +23,53 @@ const OUTLINE =
   "L22 158 C22 139 33 126 52 121 C78 115 96 104 103 89 C100 82 98 74 98 64 C98 35 121 12 150 12 Z";
 
 // Stamped print: each letter a touch off straight, so it reads as pressed in, not typeset.
-const tilt = (...deg: number[]) => deg.join(" ");
+const WOBBLE = [-1.2, 0.8, 0, 1, -0.6, 1.4, -0.8, 0.6, 1.1, -1, 0.4, -0.5];
+const tilt = (text: string, from = 0) => Array.from(text, (_, i) => WOBBLE[(i + from) % WOBBLE.length]).join(" ");
 
-export function EarTag({ className = "" }: { className?: string }) {
+type Props = {
+  /** Printed small at the top left, e.g. "MAMA PIG". */
+  name?: string;
+  /** Printed small at the top right. */
+  number?: string;
+  /** The big line under "DUE", e.g. "15 APR". */
+  due?: string;
+  /** Spoken by screen readers. */
+  label?: string;
+  /** Makes the SVG filter id unique when there is more than one tag on the page. */
+  id?: string;
+  swingOnLoad?: boolean;
+  swingKey?: string;
+  className?: string;
+};
+
+export function EarTag({
+  name = "MAMA PIG",
+  number = "014",
+  due = "15 APR",
+  label = "A yellow ear tag: Mama Pig, tag 014, due 15 April",
+  id = "tag",
+  swingOnLoad = true,
+  swingKey,
+  className = "",
+}: Props) {
+  const stamp = `${id}-stamp`;
   return (
     <div className={className}>
       <div className="-rotate-6">
-        <div className="motion-safe:animate-[tag-swing_2.6s_ease-in-out_backwards]" style={{ transformOrigin: PIVOT }}>
-          <TagNudge origin={PIVOT}>
+        <div
+          className={swingOnLoad ? "motion-safe:animate-[tag-swing_2.6s_ease-in-out_backwards]" : ""}
+          style={{ transformOrigin: PIVOT }}
+        >
+          <TagNudge origin={PIVOT} trigger={swingKey}>
             <svg
               viewBox={`0 0 ${W} ${H}`}
               role="img"
-              aria-label="A yellow ear tag: Mama Pig, tag 014, due 15 April"
+              aria-label={label}
               className="h-auto w-full overflow-visible [filter:drop-shadow(0_6px_6px_rgb(28_8_2/0.5))]"
             >
               <defs>
                 {/* Ink that wobbles a little at the edges and misses in a few specks */}
-                <filter id="tag-stamp" x="-4%" y="-10%" width="108%" height="120%">
+                <filter id={stamp} x="-4%" y="-10%" width="108%" height="120%">
                   <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="4" result="warp" />
                   <feDisplacementMap in="SourceGraphic" in2="warp" scale="2.6" xChannelSelector="R" yChannelSelector="G" result="wobbly" />
                   <feTurbulence type="fractalNoise" baseFrequency="0.38" numOctaves="2" seed="11" result="grain" />
@@ -58,17 +89,17 @@ export function EarTag({ className = "" }: { className?: string }) {
               <g
                 fill={INK}
                 opacity="0.92"
-                filter="url(#tag-stamp)"
+                filter={`url(#${stamp})`}
                 fontFamily="'Arial Narrow', 'sans-serif-condensed', 'Roboto Condensed', Arial, sans-serif"
                 fontWeight="700"
               >
-                <text x="46" y="170" fontSize="23" letterSpacing="1.5" rotate={tilt(0, -1.5, 1, 0, 0, 1.5, -1, 0.5)}>
-                  MAMA PIG
+                <text x="46" y="170" fontSize="23" letterSpacing="1.5" rotate={tilt(name, 2)}>
+                  {name}
                 </text>
-                <text x="254" y="171" fontSize="23" letterSpacing="1.5" textAnchor="end" rotate={tilt(1, -1, 0.5)}>
-                  014
+                <text x="254" y="171" fontSize="23" letterSpacing="1.5" textAnchor="end" rotate={tilt(number, 5)}>
+                  {number}
                 </text>
-                <text x="150" y="226" fontSize="27" letterSpacing="4" textAnchor="middle" rotate={tilt(-1, 1.5, 0)}>
+                <text x="150" y="226" fontSize="27" letterSpacing="4" textAnchor="middle" rotate={tilt("DUE", 7)}>
                   DUE
                 </text>
                 <text
@@ -76,11 +107,12 @@ export function EarTag({ className = "" }: { className?: string }) {
                   y="312"
                   fontSize="88"
                   textAnchor="middle"
-                  textLength="232"
+                  // "15 APR" fills the tag; "1 APR" is a little narrower rather than stretched.
+                  textLength={Math.round((232 * Math.min(due.length, 6)) / 6)}
                   lengthAdjust="spacingAndGlyphs"
-                  rotate={tilt(-1.2, 0.8, 0, 1, -0.6, 1.4)}
+                  rotate={tilt(due)}
                 >
-                  15 APR
+                  {due}
                 </text>
               </g>
             </svg>

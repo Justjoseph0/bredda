@@ -63,12 +63,12 @@ export function inviteCodeMatches(given: string): boolean {
 }
 
 /** https://wa.me/234... from SUPPORT_WHATSAPP, or null when it is not set. */
-export function supportWhatsAppLink(): string | null {
+export function supportWhatsAppLink(message = "Hello, I need help with my Bredda PIN."): string | null {
   const raw = process.env.SUPPORT_WHATSAPP?.trim();
   if (!raw) return null;
   const digits = (normalizeNigerianPhone(raw) ?? raw).replace(/\D/g, "");
   if (digits.length < 8) return null;
-  return `https://wa.me/${digits}?text=${encodeURIComponent("Hello, I need help with my Bredda PIN.")}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
 export function newCode(): string {
