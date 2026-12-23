@@ -41,7 +41,10 @@ export async function deleteSession(): Promise<void> {
 
 export type CurrentUser = {
   id: string;
-  phone: string;
+  /** Null when the farmer logs in only with Google. */
+  phone: string | null;
+  /** The Google account's email, when one is added. */
+  googleEmail: string | null;
   reminderSmsEnabled: boolean;
   /** This login. Phone reminders belong to it, so they stop when it ends. */
   sessionId: string;
@@ -57,7 +60,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     select: {
       id: true,
       expiresAt: true,
-      user: { select: { id: true, phone: true, reminderSmsEnabled: true } },
+      user: { select: { id: true, phone: true, googleEmail: true, reminderSmsEnabled: true } },
     },
   });
   if (!session) return null;

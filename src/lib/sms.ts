@@ -126,7 +126,7 @@ export async function recordSms(
   input: {
     userId: string | null;
     phone: string;
-    purpose: "REMINDERS" | "PIN_RESET" | "SIGNUP";
+    purpose: "REMINDERS" | "PIN_RESET" | "SIGNUP" | "ADD_PHONE";
     /** What to store as the message. Mask secrets before passing it in. */
     message: string;
     result: SmsResult;

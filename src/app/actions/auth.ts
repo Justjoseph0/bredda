@@ -152,7 +152,8 @@ async function loginImpl(_prev: AuthFormState, formData: FormData): Promise<Auth
   const wrong = { error: "Phone number or PIN is not correct.", phone: rawPhone };
 
   const user = await prisma.user.findUnique({ where: { phone } });
-  if (!user) {
+  // A phone number always comes with a PIN (the database checks it); the test keeps TypeScript sure.
+  if (!user || !user.pinHash) {
     await verifyAgainstDummy(pin);
     await countFailure();
     return wrong;

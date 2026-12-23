@@ -12,9 +12,15 @@ datasource db {
 
 model User {
   id                 String    @id @default(cuid())
+  // A farmer logs in with a phone number and PIN, with Google, or both. The database checks
+  // that every account has at least one, and that a phone number always comes with a PIN.
   // Stored in international format, e.g. +2348031234567
-  phone              String    @unique
-  pinHash            String
+  phone              String?   @unique
+  pinHash            String?
+  // Google's permanent ID for the account ("sub"). Never matched by email: an email can change.
+  googleSub          String?   @unique
+  // Shown in Settings. Only emails Google has verified are accepted.
+  googleEmail        String?
   // Brute-force protection: a 4-digit PIN only has 10,000 possibilities.
   failedPinAttempts  Int       @default(0)
   lockedUntil        DateTime?
@@ -30,6 +36,7 @@ model User {
   phoneCodes    PhoneVerification[]
   pushPhones    PushSubscription[]
   pushSends     PushSend[]
+  googleLogins  GoogleLogin[]
 }
 
 model Session {
@@ -177,6 +184,7 @@ enum SmsPurpose {
   REMINDERS
   PIN_RESET
   SIGNUP
+  ADD_PHONE
 }
 
 enum SmsStatus {
@@ -280,6 +288,28 @@ model PhoneVerification {
 enum CodePurpose {
   SIGNUP
   PIN_RESET
+  // A Google account adding a phone number in Settings.
+  ADD_PHONE
+}
+
+// One tap on "Continue with Google", until Google sends the farmer back (at most 10 minutes).
+// The browser keeps a random token in a cookie and Google gets it back as "state"; only its hash
+// is stored. Kept here, not in the cookie, so nobody can edit what the sign-in is for.
+model GoogleLogin {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  // PKCE: proves the code from Google is used by the browser that asked for it.
+  verifier   String
+  // Must come back inside Google's ID token.
+  nonce      String
+  // Adding Google in Settings (after the PIN was typed): the account it is for. Null for log in.
+  linkUserId String?
+  linkUser   User?     @relation(fields: [linkUserId], references: [id], onDelete: Cascade)
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([linkUserId])
 }
 
 // Counters for rate limits, one row per key per time window, e.g.

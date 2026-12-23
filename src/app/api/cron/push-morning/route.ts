@@ -27,6 +27,8 @@ export async function GET(request: Request) {
     signupCodes: (await prisma.signupCode.deleteMany({ where: { createdAt: { lt: twoDaysAgo } } })).count,
     phoneCodes: (await prisma.phoneVerification.deleteMany({ where: { createdAt: { lt: twoDaysAgo } } })).count,
     pushSends: await deleteOldPushSends(prisma),
+    // Taps on "Continue with Google" are only needed for the 10 minutes a sign-in may take.
+    googleLogins: (await prisma.googleLogin.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 60 * 60_000) } } })).count,
   };
   return Response.json({ date: today, ...(summary ?? { skipped: "Phone reminders are not set up" }), cleaned });
 }

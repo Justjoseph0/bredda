@@ -31,8 +31,9 @@ export default function SettingsPage() {
 
 async function SettingsContentImpl() {
   const user = await requireUser();
-  const phone = formatNigerianPhone(user.phone);
-  const sms = termiiReady();
+  const phone = user.phone ? formatNigerianPhone(user.phone) : null;
+  // Reminder texts need a phone number: farmers who use only Google do not get them.
+  const sms = termiiReady() && phone !== null;
   const push = pushConfig() !== null;
 
   return (
@@ -43,7 +44,7 @@ async function SettingsContentImpl() {
         {push && <PushSettings />}
         {/* No SMS can be sent until Termii is set up, so the switch is hidden. The farmer's
             saved choice (reminderSmsEnabled) is kept as it is and applies once it is. */}
-        {sms && (
+        {sms && phone && (
           <div className={`${card} mb-3 p-4`}>
             <SmsToggle enabled={user.reminderSmsEnabled} phone={phone} />
           </div>
@@ -61,10 +62,12 @@ async function SettingsContentImpl() {
       <section>
         <h2 className="mb-3 text-xl font-extrabold tracking-tight">Account</h2>
         <div className={`${card} space-y-4 p-5`}>
-          <div>
-            <p className="text-sm font-bold uppercase tracking-wide text-muted">Phone number</p>
-            <p className="text-xl font-bold">{phone}</p>
-          </div>
+          {phone && (
+            <div>
+              <p className="text-sm font-bold uppercase tracking-wide text-muted">Phone number</p>
+              <p className="text-xl font-bold">{phone}</p>
+            </div>
+          )}
           <form action={logout}>
             <SubmitButton pendingLabel="Logging out…" className={secondaryButton}>
               Log out

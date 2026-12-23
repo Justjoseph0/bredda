@@ -31,7 +31,8 @@ export async function sendDueReminders(prisma: PrismaClient, todayIso: string): 
       status: "PENDING",
       sentAt: null,
       dueDate: { lte: new Date(`${todayIso}T00:00:00Z`) },
-      animal: { user: { reminderSmsEnabled: true } },
+      // Farmers who log in only with Google have no number to text.
+      animal: { user: { reminderSmsEnabled: true, phone: { not: null } } },
     },
     orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
     select: {
@@ -52,6 +53,7 @@ export async function sendDueReminders(prisma: PrismaClient, todayIso: string): 
 
   const byFarmer = new Map<string, { phone: string; reminders: typeof due }>();
   for (const r of due) {
+    if (!r.animal.user.phone) continue;
     const f = byFarmer.get(r.animal.user.id) ?? { phone: r.animal.user.phone, reminders: [] };
     f.reminders.push(r);
     byFarmer.set(r.animal.user.id, f);
