@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { normalizeNigerianPhone } from "@/lib/phone";
 import { hashPin, isValidPin } from "@/lib/pin";
-import { CODE_SECONDS, NOT_AVAILABLE } from "@/lib/verification";
-import { checkPhoneCode, claimCode, codeStatus, latestCode, sendPhoneCode } from "@/lib/phone-code";
+import { NOT_AVAILABLE } from "@/lib/verification";
+import { checkPhoneCode, claimCode, codeReply, codeStatus, latestCode, sendPhoneCode } from "@/lib/phone-code";
 import { clientIp } from "@/lib/rate-limit";
 import { createSession } from "@/lib/session";
 import { verifyNowReady } from "@/lib/verifynow";
@@ -19,7 +19,8 @@ const BAD_PHONE = "Please enter a Nigerian mobile number, like 0803 123 4567.";
 /**
  * Step 1: the number and the new PIN, then a 6-number code by SMS. The new PIN is chosen first
  * because the code only works for 60 seconds.
- * For a number without an account nothing is sent, but the reply looks the same.
+ * For a number without an account nothing is sent, but everything else is the same: the limits,
+ * the waits, the answers and the time it takes. So Forgot PIN never tells whether a number has an account.
  */
 async function requestPinResetImpl(_prev: ResetFormState, formData: FormData): Promise<ResetFormState> {
   const rawPhone = String(formData.get("phone") ?? "");
@@ -34,15 +35,10 @@ async function requestPinResetImpl(_prev: ResetFormState, formData: FormData): P
   }
 
   const user = await prisma.user.findUnique({ where: { phone }, select: { id: true } });
-  if (!user) return { step: "code", phone: rawPhone, seconds: CODE_SECONDS, sentAt: Date.now() };
-
-  return sendResetCode(phone, rawPhone, user.id, await hashPin(pin));
-}
-
-async function sendResetCode(phone: string, rawPhone: string, userId: string, pinHash: string): Promise<ResetFormState> {
-  const sent = await sendPhoneCode({ phone, purpose: "PIN_RESET", pinHash, userId, ip: await clientIp() });
-  if (!sent.ok) return { error: sent.error, whatsapp: sent.whatsapp, phone: rawPhone };
-  return { step: "code", phone: rawPhone, seconds: sent.seconds, sentAt: Date.now() };
+  // Hashed either way, so both take the same time.
+  const pinHash = await hashPin(pin);
+  const sent = await sendPhoneCode({ phone, purpose: "PIN_RESET", pinHash, userId: user?.id ?? null, ghost: !user, ip: await clientIp() });
+  return codeReply(sent, rawPhone);
 }
 
 /** Step 2: the code box. "verify" checks the code and sets the new PIN; "resend" sends a new code. */
@@ -54,15 +50,19 @@ async function resetPinImpl(_prev: ResetFormState, formData: FormData): Promise<
   const latest = await latestCode(phone, "PIN_RESET");
 
   if (formData.get("intent") === "resend") {
-    // A number without an account: the same reply, and nothing sent.
-    if (!latest?.userId) return { step: "code", phone: rawPhone, seconds: CODE_SECONDS, sentAt: Date.now(), notice: "A new code is on its way." };
-    if (latest.createdAt.getTime() < Date.now() - 60 * 60_000) {
+    // The same answers whether or not the number has an account (latest.userId is null then).
+    if (!latest || latest.createdAt.getTime() < Date.now() - 60 * 60_000) {
       return { error: "Please start again: type your number and new PIN.", phone: rawPhone };
     }
-    const sent = await sendResetCode(phone, rawPhone, latest.userId, latest.pinHash);
-    return sent?.error
-      ? { ...sent, step: "code", ...codeStatus(latest) }
-      : { ...sent, notice: "A new code is on its way." };
+    const sent = await sendPhoneCode({
+      phone,
+      purpose: "PIN_RESET",
+      pinHash: latest.pinHash,
+      userId: latest.userId,
+      ghost: !latest.userId,
+      ip: await clientIp(),
+    });
+    return codeReply(sent, rawPhone, { latest });
   }
 
   const code = String(formData.get("code") ?? "").replace(/\s/g, "");

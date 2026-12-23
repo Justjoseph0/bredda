@@ -83,8 +83,12 @@ function nationalNumber(e164: string): string {
 
 export type SendResult =
   | { ok: true; verificationId: string; detail: string }
-  /** busy: VerifyNow still has a live code for this number. down: anything else went wrong. */
-  | { ok: false; kind: "busy" | "down"; detail: string };
+  /**
+   * busy: VerifyNow still has a live code for this number. down: anything else went wrong.
+   * answered: VerifyNow replied with a refusal, so no SMS went out. False after a timeout or a
+   * network error, when the SMS may still have gone out.
+   */
+  | { ok: false; kind: "busy" | "down"; answered: boolean; detail: string };
 
 /** Asks VerifyNow to send a 6-number code by SMS to a Nigerian number. Never throws. */
 export async function sendCode(e164: string): Promise<SendResult> {
@@ -97,9 +101,9 @@ export async function sendCode(e164: string): Promise<SendResult> {
     if (r.http === 200 && r.code === 200 && (typeof id === "string" || typeof id === "number")) {
       return { ok: true, verificationId: String(id), detail: describe(r) };
     }
-    return { ok: false, kind: r.code === 506 ? "busy" : "down", detail: describe(r) };
+    return { ok: false, kind: r.code === 506 ? "busy" : "down", answered: true, detail: describe(r) };
   } catch (e) {
-    return { ok: false, kind: "down", detail: e instanceof Error ? `${e.name}: ${e.message}` : "error" };
+    return { ok: false, kind: "down", answered: false, detail: e instanceof Error ? `${e.name}: ${e.message}` : "error" };
   }
 }
 

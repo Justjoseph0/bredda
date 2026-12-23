@@ -3,6 +3,7 @@
 //   GET  /_sent                  every code request, with its code, so the tests can type it
 //   GET  /_checks                every check request (the code typed, the answer given)
 //   POST /_mode?send=&check=     ok, down (HTTP 500) or nocredit (800); default ok
+//   POST /_mode?delay=ms         answers a send only after this many ms, like the real service over the internet
 //   POST /_expire?id=            makes that code expired, as VerifyNow does after 60 seconds
 //   POST /_revoke                refuses the tokens given so far (HTTP 401), as when one runs out
 import http from "node:http";
@@ -15,7 +16,7 @@ export function startFakeVerifyNow(port) {
   const checks = [];
   const tokens = new Set();
   let tokenCount = 0;
-  const mode = { send: "ok", check: "ok" };
+  const mode = { send: "ok", check: "ok", delay: 0 };
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://x");
@@ -32,6 +33,7 @@ export function startFakeVerifyNow(port) {
       if (p === "/_mode") {
         if (q.send) mode.send = q.send;
         if (q.check) mode.check = q.check;
+        if (q.delay !== undefined) mode.delay = Number(q.delay) || 0;
         return json(200, mode);
       }
       if (p === "/_expire") {
@@ -55,6 +57,10 @@ export function startFakeVerifyNow(port) {
       }
       if (!tokens.has(req.headers.authtoken)) return json(401, { responseCode: 401, message: "UNAUTHORIZED" });
 
+      if (p === "/verification/v3/send" && req.method === "POST" && mode.delay > 0 && !req.delayed) {
+        req.delayed = true;
+        return setTimeout(() => req.emit("end"), mode.delay);
+      }
       if (p === "/verification/v3/send" && req.method === "POST") {
         if (mode.send === "down") return json(500, { responseCode: 500, message: "SERVER_ERROR" });
         if (mode.send === "nocredit") return json(400, { responseCode: 800, message: "MAXIMUM_LIMIT_REACHED" });

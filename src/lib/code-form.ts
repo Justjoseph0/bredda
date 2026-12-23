@@ -13,4 +13,17 @@ export type CodeFormState = {
   /** Changes with every new code, so the countdown starts again. */
   sentAt?: number;
   notice?: string;
+  /**
+   * Seconds until another code may be asked for this number: the button counts down and cannot be
+   * pressed until then. null: no more codes today (the WhatsApp help is shown instead).
+   */
+  resendIn?: number | null;
+  /** Changes with every reply that sets resendIn, so its countdown starts again. */
+  stamp?: number;
 };
+
+/** "1:05": minutes and seconds, for waits and countdowns. */
+export const minSec = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** Shown when no more codes can be sent to a number today. */
+export const NO_CODE_YET = "No code yet? Message us on WhatsApp";

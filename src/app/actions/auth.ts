@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { normalizeNigerianPhone } from "@/lib/phone";
 import { hashPin, isValidPin, verifyAgainstDummy, verifyPin } from "@/lib/pin";
-import { checkPhoneCode, claimCode, codeStatus, latestCode, sendPhoneCode } from "@/lib/phone-code";
+import { checkPhoneCode, claimCode, codeReply, codeStatus, latestCode, sendPhoneCode } from "@/lib/phone-code";
 import { clientIp, hit, minutesLeft, peek } from "@/lib/rate-limit";
 import { createSession, deleteSession } from "@/lib/session";
 import { LIMITS, SIGNUP_CLOSED, inviteCodeMatches, signupMode } from "@/lib/verification";
@@ -85,11 +85,9 @@ async function createAccount(
   redirect("/today");
 }
 
-/** SMS sign-up, step 1 (and "Send a new code"): checks the limits and has VerifyNow send a code. */
+/** SMS sign-up, step 1: checks the limits and has VerifyNow send a code. */
 async function sendSignupCode(phone: string, rawPhone: string, pinHash: string, ip: string): Promise<AuthFormState> {
-  const sent = await sendPhoneCode({ phone, purpose: "SIGNUP", pinHash, ip });
-  if (!sent.ok) return { error: sent.error, whatsapp: sent.whatsapp, phone: rawPhone };
-  return { step: "code", phone: rawPhone, seconds: sent.seconds, sentAt: Date.now() };
+  return codeReply(await sendPhoneCode({ phone, purpose: "SIGNUP", pinHash, ip }), rawPhone);
 }
 
 /** SMS sign-up, step 2: the code box. "verify" checks the code; "resend" sends a new one. */
@@ -109,10 +107,8 @@ async function signupCodeImpl(_prev: AuthFormState, formData: FormData): Promise
     if (await prisma.user.findUnique({ where: { phone }, select: { id: true } })) {
       return { error: HAS_ACCOUNT, phone: rawPhone };
     }
-    const sent = await sendSignupCode(phone, rawPhone, latest.pinHash, await clientIp());
-    return sent?.error
-      ? { ...sent, step: "code", ...codeStatus(latest) }
-      : { ...sent, notice: "A new code is on its way." };
+    const sent = await sendPhoneCode({ phone, purpose: "SIGNUP", pinHash: latest.pinHash, ip: await clientIp() });
+    return codeReply(sent, rawPhone, { latest });
   }
 
   const code = String(formData.get("code") ?? "").replace(/\s/g, "");

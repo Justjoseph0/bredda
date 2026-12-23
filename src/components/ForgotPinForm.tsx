@@ -5,7 +5,8 @@ import { useActionState } from "react";
 import { requestPinReset, resetPin } from "@/app/actions/pin-reset";
 import { CodeStep } from "./CodeStep";
 import { WhatsAppIcon } from "./Icons";
-import { card, errorBox, label, primaryButton, secondaryButton, textInput, textLink } from "./styles";
+import { WaitButton } from "./WaitButton";
+import { card, errorBox, label, secondaryButton, textInput, textLink } from "./styles";
 
 const pinProps = {
   type: "password",
@@ -82,9 +83,7 @@ export function ForgotPinForm() {
         </label>
         <input id="pinAgain" name="pinAgain" {...pinProps} />
       </div>
-      <button type="submit" disabled={requesting} className={primaryButton}>
-        {requesting ? "Please wait…" : "Send code"}
-      </button>
+      <WaitButton label="Send code" pending={requesting} wait={sent?.resendIn} stamp={sent?.stamp} />
       <p className="text-center text-lg text-muted">
         <Link href="/login" className={textLink}>
           Back to log in

@@ -26,12 +26,20 @@ const HERE = join(ROOT, "tests/e2e");
 const OUT = join(HERE, ".output");
 mkdirSync(OUT, { recursive: true });
 const PORTS = { db: 5544, app: 3918, weekAhead: 3920, sunday: 3921, monday: 3922, termii: 4999, push: 4998, verifynow: 4997 };
-const DB_URL = `postgresql://postgres:postgres@127.0.0.1:${PORTS.db}/postgres?sslmode=disable`;
+// E2E_POSTGRES_PORT: use a real Postgres already running on this computer (user and password
+// "postgres") instead of PGlite, in a new database made for this run. PGlite cannot take many
+// connections at once, so the tests of requests arriving together need real Postgres.
+const REAL_PG_PORT = process.env.E2E_POSTGRES_PORT ? Number(process.env.E2E_POSTGRES_PORT) : null;
+const REAL_PG_DB = `bredda_e2e_${Date.now().toString(36)}`;
+const DB_URL = REAL_PG_PORT
+  ? `postgresql://postgres:postgres@127.0.0.1:${REAL_PG_PORT}/${REAL_PG_DB}?sslmode=disable`
+  : `postgresql://postgres:postgres@127.0.0.1:${PORTS.db}/postgres?sslmode=disable`;
 
 // Which server modes each suite has checks for. Modes run in this order: SMS first, because the
 // invite and closed checks replay requests captured in SMS mode.
 const SUITES = {
   signup: ["sms", "termii", "invite", "closed"],
+  codes: ["sms"],
   settings: ["sms", "invite"],
   "animals-list": ["invite"],
   "add-animal": ["invite"],
@@ -183,12 +191,23 @@ async function waitFor(url, ms = 60000) {
 
 // ---- 1. Ports ----
 for (const [what, port] of Object.entries(PORTS)) {
+  if (what === "db" && REAL_PG_PORT) continue;
   if (!(await portFree(port))) fail(`Port ${port} (${what}) is in use. Stop whatever is using it and try again.`);
 }
 
 // ---- 2. Fresh database ----
-console.log(`Test database: PGlite in memory on 127.0.0.1:${PORTS.db}`);
-start(join(ROOT, "node_modules/.bin/pglite-server"), ["--port", String(PORTS.db), "--max-connections", "20"], { log: join(OUT, "pglite.log") });
+if (REAL_PG_PORT) {
+  console.log(`Test database: real Postgres on 127.0.0.1:${REAL_PG_PORT}, new database ${REAL_PG_DB}`);
+  const admin = new pg.Client({ connectionString: `postgresql://postgres:postgres@127.0.0.1:${REAL_PG_PORT}/postgres?sslmode=disable` });
+  await admin.connect().catch((e) => fail(`No Postgres on 127.0.0.1:${REAL_PG_PORT}: ${e.message}`));
+  await admin.query(`CREATE DATABASE ${REAL_PG_DB}`);
+  // Neon runs in UTC, and the tests' now() must mean the same as the app's dates.
+  await admin.query(`ALTER DATABASE ${REAL_PG_DB} SET timezone TO 'UTC'`);
+  await admin.end();
+} else {
+  console.log(`Test database: PGlite in memory on 127.0.0.1:${PORTS.db}`);
+  start(join(ROOT, "node_modules/.bin/pglite-server"), ["--port", String(PORTS.db), "--max-connections", "20"], { log: join(OUT, "pglite.log") });
+}
 let db;
 for (let i = 0; ; i++) {
   try {

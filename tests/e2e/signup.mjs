@@ -29,7 +29,8 @@ const vnMode = (q) => vn(`/_mode?${q}`, "POST");
 const codeRow = async (e, purpose = "SIGNUP") =>
   (await db.query(`SELECT * FROM "PhoneVerification" WHERE phone=$1 AND purpose=$2 ORDER BY "createdAt" DESC LIMIT 1`, [e, purpose])).rows[0];
 const ageCodes = (e) => db.query(`UPDATE "PhoneVerification" SET "createdAt" = "createdAt" - interval '61 seconds' WHERE phone=$1`, [e]);
-const dayCount = async (e) => (await db.query(`SELECT count FROM "RateLimit" WHERE key=$1`, [`code-day:phone:${e}`])).rows[0]?.count ?? 0;
+/** Codes counted for a number: every saved code row (sign-up and Forgot PIN). */
+const dayCount = async (e) => (await db.query(`SELECT count(*)::int AS n FROM "PhoneVerification" WHERE phone=$1`, [e])).rows[0].n;
 /** Types the code; the 6th number sends it by itself. */
 async function typeCode(p, code) {
   await p.locator('button[value="verify"]:not([disabled])').waitFor();
@@ -121,7 +122,7 @@ if (MODE === "sms") {
   await p.screenshot({ path: `${S}/su-code-wrong.png` });
   // ---- Resend within 60 s: refused by the server ----
   await capture(p, "signupCode-resend", () => pressHidden(p, "resend")); await settle(p);
-  check(/Please wait \d+ seconds/.test(await alertText(p)), "resend within 60 s refused", await alertText(p));
+  check(/Please wait 0:\d\d before asking for a new code/.test(await alertText(p)), "resend within 60 s refused", await alertText(p));
   check((await sent()).length - before === 1, "no second code");
   check((await p.locator("#code").count()) === 1, "the code still works after a refused resend");
   // ---- Another phone cannot use this code ----
@@ -169,8 +170,12 @@ if (MODE === "sms") {
   await pressHidden(p3, "verify"); await settle(p3);
   check((await users(e164("602"))) === 0 && (await checks()).length === nC, "right code after 5 wrong tries does not work (not even sent to VerifyNow)", await alertText(p3));
   // ---- Resend after 60 s: old code dead, new works ----
+  // The phone still counts down the minute after the first code: the button cannot be pressed yet.
+  const waitBtn = p3.getByRole("button", { name: /Send a new code/ });
+  check(/Send a new code in 0:\d\d/.test(await waitBtn.innerText()) && !(await waitBtn.isEnabled()), "Send a new code counts down until a minute after the first code", await waitBtn.innerText());
+  // 60 s later on the server (the phone's clock is not moved here, so the press is sent directly).
   await ageCodes(e164("602"));
-  await p3.getByRole("button", { name: "Send a new code" }).click(); await settle(p3);
+  await pressHidden(p3, "resend"); await settle(p3);
   check((await p3.getByRole("status").innerText().catch(() => "")).includes("new code"), "resend after 60 s sends a new code");
   const code3 = await codeFor(e164("602"));
   check(code3?.code !== code2, "a new code from VerifyNow");
@@ -240,28 +245,13 @@ if (MODE === "sms") {
   await signupForm(p7, num("615")); await p7.locator("#code").waitFor().catch(() => {});
   check((await p7.locator("#code").count()) === 1, "token refused: a new one is fetched and the code is sent");
 
-  // ---- Codes per number: 3 an hour ----
-  const p5 = await page("10.0.0.5");
-  for (let i = 0; i < 3; i++) { await signupForm(p5, num("604")); await p5.locator("#code").waitFor(); await ageCodes(e164("604")); }
-  await signupForm(p5, num("604")); await settle(p5);
-  check((await alertText(p5)).includes("wait an hour"), "4th code in an hour refused", await alertText(p5));
-  // ---- 5 a day (sign-up and Forgot PIN together) ----
-  await db.query(`UPDATE "RateLimit" SET "count" = 0 WHERE key=$1`, [`code:phone:${e164("604")}`]); // as if the next hour
-  await db.query(`UPDATE "RateLimit" SET "count" = 5 WHERE key=$1`, [`code-day:phone:${e164("604")}`]);
-  const n = (await sent()).length;
-  await signupForm(p5, num("604")); await settle(p5);
-  check((await alertText(p5)).includes("today"), "6th code in a day refused", await alertText(p5));
-  check((await sent()).length === n, "no code sent");
   // ---- Signup tries per number: 5 an hour (the 6th press) ----
+  // Codes per number, phone and network, and their waits, are tested in codes.mjs.
+  const p5 = await page("10.0.0.5");
+  for (let i = 0; i < 5; i++) { await signupForm(p5, num("604")); await settle(p5); }
   await signupForm(p5, num("604")); await settle(p5);
   check((await alertText(p5)).includes("Too many tries"), "6th sign-up try in an hour refused", await alertText(p5));
-  // ---- Codes per IP: 20 an hour ----
-  await db.query(`INSERT INTO "RateLimit"(key,"windowStart",count) VALUES ($1, date_trunc('hour', now() AT TIME ZONE 'UTC'), 20) ON CONFLICT (key,"windowStart") DO UPDATE SET count=20`, ["code:ip:10.9.9.9"]);
-  const pA = await page("10.9.9.9"), pB = await page("10.9.9.8");
-  await signupForm(pA, num("605")); await settle(pA);
-  check((await alertText(pA)).includes("this network"), "21st code from one IP refused", await alertText(pA));
-  await signupForm(pB, num("605")); await pB.locator("#code").waitFor().catch(() => {});
-  check((await pB.locator("#code").count()) === 1, "same number from another IP is fine");
+  check((await dayCount(e164("604"))) === 1, "only the first press sent a code", await dayCount(e164("604")));
   // ---- Whole app: 30 codes a day by default ----
   await ageCodes(e164("601"));
   await db.query(`UPDATE "RateLimit" SET count = 30 WHERE key='code-day:all'`);

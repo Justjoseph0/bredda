@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
-import type { CodeFormState } from "@/lib/code-form";
+import { NO_CODE_YET, minSec, type CodeFormState } from "@/lib/code-form";
 import { WhatsAppIcon } from "./Icons";
+import { useCountdown } from "./useCountdown";
 import { card, errorBox, label, primaryButton, secondaryButton, textInput, textLink } from "./styles";
 
 type State = (CodeFormState & { phone?: string }) | undefined;
@@ -14,7 +15,9 @@ const codeBox = `${textInput.replace("text-xl", "")} h-16 text-center text-3xl f
 
 /**
  * The 6-number code from the SMS, for sign-up and Forgot PIN. The code works for 60 seconds: a
- * countdown shows the time left, and when it runs out the farmer can ask for a new code.
+ * countdown shows the time left, and when it runs out the farmer can ask for a new code. The server
+ * says when the next code may come (1, then 3, then 10 minutes): until then "Send a new code" counts
+ * down and cannot be pressed. After the last code of the day, WhatsApp is offered instead.
  */
 export function CodeStep({
   action,
@@ -39,7 +42,17 @@ export function CodeStep({
   // The code whose time ran out on this phone, by when it was sent.
   const [ranOut, setRanOut] = useState<number | undefined>();
   const expired = Boolean(current.expired) || (sentAt !== undefined && ranOut === sentAt);
-  const error = current.error ?? (expired ? EXPIRED : undefined);
+  // When the next code may be asked, from the latest reply that said so (a wrong code's reply does not).
+  const [resend, setResend] = useState({ seconds: first.resendIn, stamp: first.stamp, whatsapp: first.whatsapp });
+  if (current.stamp !== undefined && current.stamp !== resend.stamp) {
+    setResend({ seconds: current.resendIn, stamp: current.stamp, whatsapp: current.whatsapp });
+  }
+  const noMoreCodes = resend.seconds === null;
+  const waitLeft = useCountdown(resend.seconds, resend.stamp);
+  const helpLink = noMoreCodes ? (current.whatsapp ?? resend.whatsapp) : undefined;
+  const rawError = current.error ?? (expired ? EXPIRED : undefined);
+  // The WhatsApp help below already says it.
+  const error = noMoreCodes && rawError === NO_CODE_YET ? undefined : rawError;
 
   return (
     <form action={formAction} className={`${card} space-y-6 p-5`}>
@@ -55,7 +68,7 @@ export function CodeStep({
           {error}
         </p>
       )}
-      {current.whatsapp && (
+      {current.whatsapp && !noMoreCodes && (
         <a href={current.whatsapp} target="_blank" rel="noopener noreferrer" className={secondaryButton}>
           <WhatsAppIcon />
           Open WhatsApp
@@ -68,9 +81,18 @@ export function CodeStep({
       )}
 
       {expired ? (
-        <button type="submit" name="intent" value="resend" formNoValidate disabled={pending} className={primaryButton}>
-          {pending ? "Please wait…" : "Send a new code"}
-        </button>
+        !noMoreCodes && (
+          <button
+            type="submit"
+            name="intent"
+            value="resend"
+            formNoValidate
+            disabled={pending || waitLeft > 0}
+            className={primaryButton}
+          >
+            {pending ? "Please wait…" : waitLeft > 0 ? `Send a new code in ${minSec(waitLeft)}` : "Send a new code"}
+          </button>
+        )
       ) : (
         <>
           <div>
@@ -99,6 +121,18 @@ export function CodeStep({
             {pending ? "Please wait…" : submitLabel}
           </button>
         </>
+      )}
+
+      {noMoreCodes && (
+        <div className="space-y-3">
+          <p className="text-lg font-bold">{helpLink ? NO_CODE_YET : "You can get 3 codes a day. Please try again tomorrow."}</p>
+          {helpLink && (
+            <a href={helpLink} target="_blank" rel="noopener noreferrer" className={secondaryButton}>
+              <WhatsAppIcon />
+              Open WhatsApp
+            </a>
+          )}
+        </div>
       )}
 
       <p className="text-center text-lg text-muted">

@@ -33,6 +33,14 @@ export async function hit(db: Db, key: string, window: Window): Promise<number> 
   return Number(rows[0].count);
 }
 
+/** Takes one off the counter (never below 0): a code VerifyNow refused to send is not counted. */
+export async function giveBack(db: Db, key: string, window: Window): Promise<void> {
+  await db.rateLimit.updateMany({
+    where: { key, windowStart: windowStart(window), count: { gt: 0 } },
+    data: { count: { decrement: 1 } },
+  });
+}
+
 /** The counter's value now, without changing it. */
 export async function peek(db: Db, key: string, window: Window): Promise<number> {
   const row = await db.rateLimit.findUnique({

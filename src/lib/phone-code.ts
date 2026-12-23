@@ -2,9 +2,21 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import type { CodePurpose, PhoneVerification, Prisma } from "@/generated/prisma/client";
+import type { CodeFormState } from "@/lib/code-form";
 import { prisma } from "@/lib/db";
 import { recordSms } from "@/lib/sms";
-import { CODE_SECONDS, MAX_CODE_ATTEMPTS, Refused, reserveCodeSms, supportWhatsAppLink } from "@/lib/verification";
+import { giveBack, windowStart } from "@/lib/rate-limit";
+import {
+  CODE_SECONDS,
+  LIMITS,
+  MAX_CODE_ATTEMPTS,
+  Refused,
+  countedKeys,
+  noMoreCodesMessage,
+  reserveCode,
+  resendWait,
+  supportWhatsAppLink,
+} from "@/lib/verification";
 import { checkCode, sendCode } from "@/lib/verifynow";
 
 // Sign-up and Forgot PIN codes, sent and checked by VerifyNow. A code works only for the number,
@@ -65,71 +77,159 @@ export async function latestCode(phone: string, purpose: CodePurpose): Promise<P
   return row && row.requesterHash === mine ? row : null;
 }
 
-class SendFailed extends Error {
-  constructor(readonly problem: CodeProblem) {
-    super("send failed");
-  }
-}
+/** What the code screen needs after a code is asked for. */
+export type SendOutcome =
+  | {
+      ok: true;
+      seconds: number;
+      /** Seconds until another code may be asked; null when this was the last one today. */
+      resendIn: number | null;
+    }
+  | ({
+      ok: false;
+      /** Seconds to wait before asking again, for the countdown on the button. */
+      wait?: number;
+      /** This phone already has a code for this number: show it again instead of refusing. */
+      resume?: PhoneVerification;
+      /** No more codes for this number today. */
+      noMore?: boolean;
+    } & CodeProblem);
+
+/** How long VerifyNow took to answer lately, so a code that is not sent takes as long. */
+let typicalSendMs = 800;
 
 /**
- * Checks the limits, asks VerifyNow to send a code by SMS and saves its id. A failed send is not
- * counted against the farmer's limits.
+ * Checks the limits and saves the code's row and counts first, then asks VerifyNow to send a code by
+ * SMS. Many fast taps wait for each other while the row is saved, so only one SMS goes out.
+ * ghost: Forgot PIN for a number without an account. Everything happens the same way (limits,
+ * waits, answers, time taken) except that no SMS is sent, so the answer never tells whether the
+ * number has an account.
  */
 export async function sendPhoneCode(input: {
   phone: string;
   purpose: CodePurpose;
   pinHash: string;
-  userId?: string;
+  userId?: string | null;
   ip: string;
-}): Promise<{ ok: true; seconds: number } | ({ ok: false } & CodeProblem)> {
+  ghost?: boolean;
+}): Promise<SendOutcome> {
   const requester = (await requesterHash(true))!;
-  let detail = "";
-  let verificationId: string | null = null;
+  const ghost = Boolean(input.ghost);
+  let reserved;
   try {
-    await prisma.$transaction(
-      async (tx) => {
-        await reserveCodeSms(tx, input.phone, input.ip);
-        const sent = await sendCode(input.phone);
-        detail = sent.detail;
-        if (!sent.ok) {
-          throw new SendFailed(
-            sent.kind === "busy" ? { error: "Please wait a minute before asking for a new code." } : down(),
-          );
-        }
-        verificationId = sent.verificationId;
-        // Only the newest code works.
-        await tx.phoneVerification.updateMany({
-          where: { phone: input.phone, purpose: input.purpose, usedAt: null },
-          data: { usedAt: new Date() },
-        });
-        await tx.phoneVerification.create({
-          data: {
-            phone: input.phone,
-            purpose: input.purpose,
-            verificationId: sent.verificationId,
-            requesterHash: requester,
-            pinHash: input.pinHash,
-            userId: input.userId ?? null,
-            expiresAt: new Date(Date.now() + CODE_SECONDS * 1000),
-          },
-        });
-      },
-      // The SMS is sent inside the transaction, so a failed send rolls the limit counts back.
-      { timeout: 45_000, maxWait: 10_000 },
+    reserved = await prisma.$transaction(
+      (tx) => reserveCode(tx, { ...input, requester, userId: input.userId ?? null, ghost }),
+      { timeout: 15_000, maxWait: 15_000 },
     );
   } catch (e) {
-    if (e instanceof Refused) return { ok: false, error: e.message };
-    if (!(e instanceof SendFailed)) throw e;
-    console.warn(`VerifyNow send failed: ${detail}`);
-    await record(input, null, detail);
-    return { ok: false, ...e.problem };
+    if (!(e instanceof Refused)) throw e;
+    if (e.kind === "day") return { ok: false, noMore: true, ...noMoreCodesMessage() };
+    if (e.kind === "wait" && e.resumeId) {
+      // The same phone asked again (refreshed, or went back): its code is still the one to type.
+      const row = await prisma.phoneVerification.update({
+        where: { id: e.resumeId },
+        data: { pinHash: input.pinHash },
+      });
+      return { ok: false, error: e.message, wait: e.wait, resume: row };
+    }
+    return { ok: false, error: e.message, wait: e.wait };
   }
-  await record(input, verificationId, detail);
-  return { ok: true, seconds: CODE_SECONDS };
+  const resendIn = reserved.codesToday >= LIMITS.codesPerPhoneDay ? null : resendWait(reserved.codesToday);
+
+  if (ghost) {
+    await new Promise((r) => setTimeout(r, typicalSendMs * (0.8 + Math.random() * 0.4)));
+    await retireOlderCodes(input.phone, input.purpose, reserved.id);
+    return { ok: true, seconds: CODE_SECONDS, resendIn };
+  }
+
+  const started = Date.now();
+  const sent = await sendCode(input.phone);
+  if (sent.ok || sent.answered) typicalSendMs = Math.min(5_000, Math.round(typicalSendMs * 0.8 + (Date.now() - started) * 0.2));
+
+  if (!sent.ok) {
+    console.warn(`VerifyNow send failed: ${sent.detail}`);
+    await record(input, null, sent.detail);
+    if (sent.answered) {
+      // VerifyNow refused, so no SMS went out: the farmer gets the code and the counts back.
+      await prisma.phoneVerification.delete({ where: { id: reserved.id } });
+      for (const key of countedKeys(requester, input.ip)) await giveBack(prisma, key, "day");
+    } else {
+      // No answer (timeout): the SMS may have gone out, so it stays counted, but no code can match.
+      await prisma.phoneVerification.update({ where: { id: reserved.id }, data: { usedAt: new Date() } });
+    }
+    return { ok: false, ...(sent.kind === "busy" ? { error: "Please wait a minute before asking for a new code." } : down()) };
+  }
+
+  await prisma.phoneVerification.update({ where: { id: reserved.id }, data: { verificationId: sent.verificationId } });
+  await retireOlderCodes(input.phone, input.purpose, reserved.id);
+  await record(input, sent.verificationId, sent.detail);
+  return { ok: true, seconds: CODE_SECONDS, resendIn };
+}
+
+/**
+ * The screen's next state after asking for a code. `onCodeScreen`: the farmer pressed "Send a new
+ * code" on the code screen (`latest` is the code shown there), not the first form.
+ */
+export function codeReply(
+  sent: SendOutcome,
+  phone: string,
+  onCodeScreen?: { latest: PhoneVerification | null },
+): CodeFormState & { phone: string } {
+  const now = Date.now();
+  if (sent.ok) {
+    return {
+      step: "code",
+      phone,
+      seconds: sent.seconds,
+      sentAt: now,
+      resendIn: sent.resendIn,
+      stamp: now,
+      notice: onCodeScreen ? "A new code is on its way." : undefined,
+      // The last code today: if it does not come, WhatsApp is the way to get help.
+      whatsapp: sent.resendIn === null ? noMoreCodesMessage().whatsapp : undefined,
+    };
+  }
+  // Asked again from the first form (after a refresh or going back): show the code already sent.
+  // On the code screen itself, the farmer wants a new code, so they are told how long to wait.
+  if (sent.resume && !onCodeScreen) {
+    // This phone asked again while its code still counts: show that code, and when the next one can come.
+    return {
+      step: "code",
+      phone,
+      ...codeStatus(sent.resume),
+      sentAt: sent.resume.createdAt.getTime(),
+      resendIn: sent.wait ?? 0,
+      stamp: now,
+      notice: "We already sent you a code. Type it below.",
+    };
+  }
+  const refused = { phone, error: sent.error, whatsapp: sent.whatsapp, resendIn: sent.noMore ? null : sent.wait, stamp: now };
+  // On the code screen, the code shown there keeps working if it still can.
+  return onCodeScreen ? { ...refused, step: "code", ...codeStatus(onCodeScreen.latest) } : refused;
+}
+
+/** Only the newest code for a number and purpose works. */
+async function retireOlderCodes(phone: string, purpose: CodePurpose, keepId: string) {
+  await prisma.phoneVerification.updateMany({
+    where: { phone, purpose, usedAt: null, id: { not: keepId } },
+    data: { usedAt: new Date() },
+  });
+}
+
+/** Seconds until another code may be asked for this number, or null when none is left today. */
+export async function resendStatus(phone: string): Promise<number | null> {
+  const rows = await prisma.phoneVerification.findMany({
+    where: { phone, createdAt: { gte: windowStart("day") } },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  if (rows.length >= LIMITS.codesPerPhoneDay) return null;
+  if (!rows.length) return 0;
+  return Math.max(0, Math.ceil((rows[0].createdAt.getTime() + resendWait(rows.length) * 1000 - Date.now()) / 1000));
 }
 
 /** One row in the SMS log per code, so the codes VerifyNow charges for can be counted. */
-async function record(input: { phone: string; purpose: CodePurpose; userId?: string }, id: string | null, detail: string) {
+async function record(input: { phone: string; purpose: CodePurpose; userId?: string | null }, id: string | null, detail: string) {
   await recordSms(prisma, {
     userId: input.userId ?? null,
     phone: input.phone,
@@ -165,7 +265,11 @@ export async function checkPhoneCode(
   });
   if (counted.count === 0) return { ok: false, seconds: 0, error: TOO_MANY_CODES, expired: true };
 
-  const { result, detail } = await checkCode(row.verificationId, code);
+  // A code that was never sent (no account, or VerifyNow did not answer) cannot match: the same
+  // answer as a wrong code, without asking VerifyNow.
+  const { result, detail } = /^(none|pending):/.test(row.verificationId)
+    ? { result: "wrong" as const, detail: "not sent" }
+    : await checkCode(row.verificationId, code);
   const seconds = secondsLeft(row);
   switch (result) {
     case "right":

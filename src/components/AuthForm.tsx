@@ -5,7 +5,8 @@ import { useActionState } from "react";
 import type { AuthFormState } from "@/app/actions/auth";
 import { CodeStep } from "./CodeStep";
 import { WhatsAppIcon } from "./Icons";
-import { card, errorBox, label, primaryButton, secondaryButton, textInput, textLink } from "./styles";
+import { WaitButton } from "./WaitButton";
+import { card, errorBox, label, secondaryButton, textInput, textLink } from "./styles";
 
 type Action = (prev: AuthFormState, formData: FormData) => Promise<AuthFormState>;
 
@@ -121,9 +122,7 @@ export function AuthForm({ mode, action, codeAction, needsInvite }: Props) {
         </p>
       )}
 
-      <button type="submit" disabled={pending} className={primaryButton}>
-        {pending ? "Please wait…" : isSignup ? "Create account" : "Log in"}
-      </button>
+      <WaitButton label={isSignup ? "Create account" : "Log in"} pending={pending} wait={state?.resendIn} stamp={state?.stamp} />
 
       <p className="text-center text-lg text-muted">
         {isSignup ? "Already have an account? " : "New here? "}
