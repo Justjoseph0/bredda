@@ -10,6 +10,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </Link>
       </header>
       {children}
+      <p className="mt-10 text-center text-base">
+        <Link href="/privacy" className="text-muted underline underline-offset-4">
+          Privacy
+        </Link>
+      </p>
     </div>
   );
 }

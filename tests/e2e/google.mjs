@@ -60,6 +60,11 @@ if (MODE === "termii") {
   const google = await p.getByRole("link", { name: "Continue with Google" }).boundingBox();
   check(phoneBox && google && google.y > phoneBox.y + 200, "login: phone and PIN first, Google under them", { phone: phoneBox?.y, google: google?.y });
   check((await p.getByRole("button", { name: "Log in" }).count()) === 1, "login: Log in button still there");
+  await p.getByRole("link", { name: "Privacy" }).click();
+  await p.waitForURL("**/privacy");
+  check((await p.getByRole("heading", { name: "Who handles it" }).count()) === 1, "login links to the privacy page");
+  if (MODE === "sms") await p.screenshot({ path: `${OUT}/privacy.png`, fullPage: true });
+  await p.goto(`${BASE}/login`);
   await p.screenshot({ path: `${OUT}/google-login-${MODE}.png`, fullPage: true });
   await p.goto(`${BASE}/signup`);
   await p.waitForLoadState("networkidle");

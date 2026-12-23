@@ -154,6 +154,9 @@ async function BelowTheFold() {
               <Link href="/login" className={`font-bold ${footerLink}`}>
                 Log in
               </Link>
+              <Link href="/privacy" className={footerLink}>
+                Privacy
+              </Link>
             </p>
           </div>
         </div>
