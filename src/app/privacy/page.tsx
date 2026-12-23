@@ -10,8 +10,8 @@ import { supportWhatsAppLink, termiiReady } from "@/lib/verification";
 
 export const metadata = { title: "Privacy · Bredda" };
 
-/** Who runs Bredda: the person or business responsible for it. TO BE FILLED IN by the owner. */
-const RUN_BY = "[name to be added]";
+/** Who runs Bredda: the person or business responsible for it. */
+const RUN_BY = "Wurld";
 
 const h2 = "mt-8 mb-3 text-xl font-extrabold tracking-tight";
 const list = "list-disc space-y-2 pl-6 text-lg leading-snug";

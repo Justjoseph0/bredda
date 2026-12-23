@@ -65,7 +65,7 @@ if (MODE === "termii") {
   await p.getByRole("heading", { name: "Who handles it" }).waitFor();
   check((await p.getByRole("heading", { name: "Who handles it" }).count()) === 1, "login links to the privacy page");
   const privacy = await p.getByRole("main").innerText();
-  check(privacy.includes("Bredda is run by [name to be added]"), "privacy: a clear place for who runs Bredda");
+  check(privacy.includes("Bredda is run by Wurld."), "privacy: says who runs Bredda");
   check(privacy.includes("Bredda never saves the codes") && !privacy.includes("never sees") && privacy.includes("Your PIN, scrambled before it is saved."), "privacy: codes never saved, PIN scrambled before it is saved");
   check(privacy.includes("kept for 90 days"), "privacy: SMS records kept 90 days");
   if (MODE === "sms") check(privacy.includes("Termii") && privacy.includes("reminder texts"), "privacy, reminder texts on: Termii and texts mentioned");
