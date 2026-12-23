@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { addPhone, addPhoneCode } from "@/app/actions/add-phone";
 import { CodeStep } from "./CodeStep";
 import { WhatsAppIcon } from "./Icons";
@@ -18,9 +18,24 @@ const pinProps = {
   className: `${textInput} text-center text-2xl tracking-[0.6em]`,
 } as const;
 
-/** Settings → Add a phone number (accounts that log in only with Google). */
-export function AddPhoneForm() {
+/**
+ * Settings → Add a phone number (accounts that log in only with Google). Only a button until it is
+ * tapped. `textsOn`: reminder texts are set up, so the form may mention them.
+ */
+export function AddPhoneForm({ textsOn }: { textsOn: boolean }) {
   const [state, formAction, pending] = useActionState(addPhone, undefined);
+  const [open, setOpen] = useState(false);
+
+  if (!open && !state) {
+    return (
+      <div data-testid="add-phone">
+        <button type="button" className={`${secondaryButton} h-auto min-h-14 flex-col gap-0 py-2`} onClick={() => setOpen(true)}>
+          Add phone number
+          <span className="text-base font-medium text-muted">Nigerian numbers only</span>
+        </button>
+      </div>
+    );
+  }
 
   if (state?.step === "code") {
     return (
@@ -42,9 +57,12 @@ export function AddPhoneForm() {
 
   return (
     <form action={formAction} className="space-y-5" data-testid="add-phone">
-      <p className="text-sm font-bold uppercase tracking-wide text-muted">Phone number</p>
+      <p className="text-sm font-bold uppercase tracking-wide text-muted">Add phone number</p>
       <p className="text-lg">
-        Add your number to also log in with it and a PIN, get reminder texts, and use “Forgot your PIN?”.
+        {textsOn
+          ? "Add your number to also log in with it and a PIN, get reminder texts, and use “Forgot your PIN?”."
+          : "Add your number to also log in with it and a PIN, and use “Forgot your PIN?”."}{" "}
+        Nigerian numbers only.
       </p>
       {state?.error && (
         <p role="alert" className={errorBox}>

@@ -16,7 +16,9 @@
     "seed": "tsx scripts/seed.ts",
     "sms:log": "tsx scripts/sms-log.ts",
     "pin:reset": "tsx scripts/reset-pin.ts",
-    "pin:reset:live": "tsx scripts/live.ts pin:reset"
+    "pin:reset:live": "tsx scripts/live.ts pin:reset",
+    "account:delete": "tsx scripts/delete-account.ts",
+    "account:delete:live": "tsx scripts/live.ts account:delete"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

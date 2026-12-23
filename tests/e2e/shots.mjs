@@ -30,12 +30,16 @@ await shot(p, "signup");
 await signUp(p, phone("481"), "3579");
 await p.goto(`${BASE}/settings`);
 await shot(p, "settings-phone-account");
+await p.getByRole("button", { name: "Add Google" }).click();
+await shot(p, "settings-phone-account-add-google-tapped");
 
 // A Google-only account (in Nigeria): add a phone number; no phone row.
 const g = await page();
 await googleSignIn(g, { sub: `shot-${run}`, email: "ada.farmer@gmail.com" });
 await g.goto(`${BASE}/settings`);
 await shot(g, "settings-google-account");
+await g.getByRole("button", { name: /Add phone number/ }).click();
+await shot(g, "settings-google-account-add-phone-tapped");
 
 // The same account in London: the Nigerian-time note.
 const london = await page({ timezoneId: "Europe/London" });
@@ -49,6 +53,7 @@ await wa.goto(`${BASE}/login`);
 await shot(wa, "login-inside-whatsapp");
 
 await p.goto(`${BASE}/privacy`);
+await p.getByRole("heading", { name: "Who handles it" }).waitFor();
 await shot(p, "privacy");
 
 await db.query(`DELETE FROM "User" WHERE "googleSub"=$1`, [`shot-${run}`]);

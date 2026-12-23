@@ -236,7 +236,7 @@ async function record(input: { phone: string; purpose: CodePurpose; userId?: str
     userId: input.userId ?? null,
     phone: input.phone,
     purpose: input.purpose,
-    message: "Code sent by VerifyNow (Bredda never sees it)",
+    message: "Code sent by VerifyNow (the code is not saved)",
     result: {
       status: id ? "SENT" : "FAILED",
       provider: "verifynow",

@@ -79,7 +79,7 @@ async function SettingsContentImpl() {
             </div>
           )}
           {/* Adding a number needs an SMS code, so only while codes are set up. */}
-          {!phone && verifyNowReady() && <AddPhoneForm />}
+          {!phone && verifyNowReady() && <AddPhoneForm textsOn={termiiReady()} />}
           <GoogleSettings email={user.googleEmail} hasPhone={phone !== null} available={googleConfig() !== null} />
           <form action={logout}>
             <SubmitButton pendingLabel="Logging out…" className={secondaryButton}>

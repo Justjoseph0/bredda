@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { addGoogle, removeGoogle } from "@/app/actions/google";
 import { SubmitButton } from "../LinkPending";
-import { errorBox, label, quietButton, textInput } from "../styles";
+import { errorBox, label, quietButton, secondaryButton, textInput } from "../styles";
 import { GoogleMark, GoogleSubmit } from "./GoogleButton";
 
 const pinProps = {
@@ -32,6 +32,7 @@ export function GoogleSettings({ email, hasPhone, available }: Props) {
   const [addState, add, adding] = useActionState(addGoogle, undefined);
   const [removeState, remove] = useActionState(removeGoogle, undefined);
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
 
   if (email) {
     return (
@@ -70,6 +71,17 @@ export function GoogleSettings({ email, hasPhone, available }: Props) {
     );
   }
   if (!available || !hasPhone) return null;
+  // Only the button until it is tapped (a wrong PIN keeps the form open).
+  if (!addOpen && !addState?.error) {
+    return (
+      <div data-testid="google-settings">
+        <button type="button" className={`${secondaryButton} border-line text-ink`} onClick={() => setAddOpen(true)}>
+          <GoogleMark />
+          Add Google
+        </button>
+      </div>
+    );
+  }
   return (
     <form action={add} className="space-y-3" data-testid="google-settings">
       <p className="text-sm font-bold uppercase tracking-wide text-muted">Google</p>

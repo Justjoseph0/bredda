@@ -42,6 +42,7 @@ const SUITES = {
   signup: ["sms", "termii", "invite", "closed"],
   codes: ["sms"],
   google: ["sms", "termii", "invite", "closed"],
+  "delete-account": ["sms"],
   // Screenshots only (tests/e2e/.output/shot-*.png): run it by name, it is not in the full run.
   shots: ["sms"],
   settings: ["sms", "invite"],

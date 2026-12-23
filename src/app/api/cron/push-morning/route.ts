@@ -20,13 +20,15 @@ export async function GET(request: Request) {
   const summary = await measure("cron push-morning", () => runPushSlot(prisma, "MORNING", today));
   if (summary) console.log(`Morning phone reminders for ${today}:`, JSON.stringify(summary));
 
-  // Daily tidy-up: old rate-limit counters, unused sign-up codes and old message records.
+  // Daily tidy-up: old rate-limit counters, codes, phone reminder records and SMS records.
   const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000);
   const cleaned = {
     counters: await deleteOldCounters(prisma),
     signupCodes: (await prisma.signupCode.deleteMany({ where: { createdAt: { lt: twoDaysAgo } } })).count,
     phoneCodes: (await prisma.phoneVerification.deleteMany({ where: { createdAt: { lt: twoDaysAgo } } })).count,
     pushSends: await deleteOldPushSends(prisma),
+    // Records of texts and codes sent: kept 90 days (the privacy page says so).
+    smsRecords: (await prisma.smsLog.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 90 * 24 * 60 * 60_000) } } })).count,
     // Taps on "Continue with Google" are only needed for the 10 minutes a sign-in may take.
     googleLogins: (await prisma.googleLogin.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 60 * 60_000) } } })).count,
   };

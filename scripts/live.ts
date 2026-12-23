@@ -1,6 +1,7 @@
 // Runs a database command against the LIVE database, after you type "live".
 //   npm run db:deploy:live
 //   npm run pin:reset:live -- 0803 123 4567
+//   npm run account:delete:live -- 0803 123 4567   (or a Google email)
 // Uses LIVE_DATABASE_URL and LIVE_DATABASE_URL_UNPOOLED from .env. The command
 // itself runs with those as DATABASE_URL and DATABASE_URL_UNPOOLED.
 import "dotenv/config";
@@ -11,6 +12,7 @@ import { databaseKey, hostOf, liveUrls } from "./db-target";
 const COMMANDS: Record<string, { what: string; run: (args: string[]) => string[] }> = {
   "db:deploy": { what: "apply database migrations", run: () => ["npx", "prisma", "migrate", "deploy"] },
   "pin:reset": { what: "reset a farmer's PIN", run: (args) => ["npx", "tsx", "scripts/reset-pin.ts", ...args] },
+  "account:delete": { what: "delete a farmer's account", run: (args) => ["npx", "tsx", "scripts/delete-account.ts", ...args] },
 };
 
 function stop(message: string): never {

@@ -62,7 +62,14 @@ if (MODE === "termii") {
   check((await p.getByRole("button", { name: "Log in" }).count()) === 1, "login: Log in button still there");
   await p.getByRole("link", { name: "Privacy" }).click();
   await p.waitForURL("**/privacy");
+  await p.getByRole("heading", { name: "Who handles it" }).waitFor();
   check((await p.getByRole("heading", { name: "Who handles it" }).count()) === 1, "login links to the privacy page");
+  const privacy = await p.getByRole("main").innerText();
+  check(privacy.includes("Bredda is run by [name to be added]"), "privacy: a clear place for who runs Bredda");
+  check(privacy.includes("Bredda never saves the codes") && !privacy.includes("never sees") && privacy.includes("Your PIN, scrambled before it is saved."), "privacy: codes never saved, PIN scrambled before it is saved");
+  check(privacy.includes("kept for 90 days"), "privacy: SMS records kept 90 days");
+  if (MODE === "sms") check(privacy.includes("Termii") && privacy.includes("reminder texts"), "privacy, reminder texts on: Termii and texts mentioned");
+  else check(!/Termii|reminder texts|text Bredda sends/.test(privacy), `privacy, ${MODE} (texts off): no Termii, no reminder texts`);
   if (MODE === "sms") await p.screenshot({ path: `${OUT}/privacy.png`, fullPage: true });
   await p.goto(`${BASE}/login`);
   await p.screenshot({ path: `${OUT}/google-login-${MODE}.png`, fullPage: true });
@@ -122,7 +129,9 @@ if (MODE === "sms") {
     await pp.goto(`${BASE}/settings`);
     await pp.waitForLoadState("networkidle");
     const box = pp.getByTestId("google-settings");
-    check((await box.innerText()).includes("Type your PIN to add Google"), "phone account: Settings offers Add Google, behind the PIN");
+    check((await box.getByRole("button", { name: "Add Google" }).count()) === 1 && (await pp.locator("#google-pin").count()) === 0, "phone account: Settings shows only an Add Google button");
+    await box.getByRole("button", { name: "Add Google" }).click();
+    check((await box.innerText()).includes("Type your PIN to add Google"), "tapped: the form asks for the PIN first");
     await pp.fill("#google-pin", "1111");
     await pp.getByRole("button", { name: "Continue with Google" }).click();
     await gAlert(pp).waitFor();
@@ -149,6 +158,7 @@ if (MODE === "sms") {
     const other = await page();
     await signUp(other, phone("612"), "5937");
     await other.goto(`${BASE}/settings`);
+    await other.getByRole("button", { name: "Add Google" }).click();
     await other.fill("#google-pin", "5937");
     await other.getByRole("button", { name: "Continue with Google" }).click();
     await other.waitForURL(`${GOOGLE}/**`);
@@ -156,6 +166,7 @@ if (MODE === "sms") {
     await other.fill("#g-email", mail(1));
     await other.click("#g-continue");
     await other.waitForURL(`${BASE}/settings**`);
+    await other.waitForLoadState("networkidle");
     const otherRow = (await db.query(`SELECT "googleSub" FROM "User" WHERE phone=$1`, [e164("612")])).rows[0];
     check(other.url().endsWith("/settings?google=taken") && otherRow.googleSub === null && (await googleUser(sub(1))).length === 1, "a Google account already used by another account: refused, nothing moved", other.url());
     const takenMsg = other.getByRole("alert").filter({ hasText: "already used by another Bredda account" });
@@ -163,6 +174,7 @@ if (MODE === "sms") {
     check((await takenMsg.count()) === 1, "says that Google account is already used");
 
     // 5 wrong PINs lock it, here and on the login page.
+    await other.getByRole("button", { name: "Add Google" }).click();
     for (let i = 0; i < 5; i++) {
       await other.fill("#google-pin", "0000");
       await Promise.all([
@@ -202,7 +214,11 @@ if (MODE === "sms") {
     await pl.screenshot({ path: `${OUT}/google-settings-only-google.png`, fullPage: true });
     // Add a phone number: a number with an account is refused; a new one gets a code, then works.
     const add = pl.getByTestId("add-phone");
-    check((await add.count()) === 1, "Google-only: Settings offers Add a phone number");
+    const addButton = add.getByRole("button", { name: /Add phone number/ });
+    check((await addButton.count()) === 1 && (await pl.locator("#add-phone").count()) === 0, "Google-only: Settings shows only an Add phone number button");
+    check((await addButton.innerText()).includes("Nigerian numbers only"), "next to it: Nigerian numbers only", await addButton.innerText());
+    await addButton.click();
+    check((await add.innerText()).includes("get reminder texts"), "reminder texts on: the form mentions them");
     const sentBefore = (await db.query(`SELECT count(*)::int n FROM "SmsLog" WHERE purpose='ADD_PHONE'`)).rows[0].n;
     await pl.fill("#add-phone", phone("611"));
     await pl.fill("#add-pin", "7391");
@@ -222,6 +238,7 @@ if (MODE === "sms") {
     const rival = await page();
     await googleSignIn(rival, { sub: sub("rival"), email: mail("rival") });
     await rival.goto(`${BASE}/settings`);
+    await rival.getByRole("button", { name: /Add phone number/ }).click();
     await rival.fill("#add-phone", phone("613"));
     await rival.fill("#add-pin", "2468");
     await rival.fill("#add-pin-again", "2468");
