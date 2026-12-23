@@ -75,36 +75,63 @@ export function AppNav({ current: page }: { current: AppTab | null }) {
  * The frame for every logged-in screen: a slim header with the logo and a Settings link,
  * the page, and the bottom tab bar. It holds no data, so it shows instantly while the page loads.
  */
-export function AppShell({ current, children }: { current: AppTab | null; children: React.ReactNode }) {
+export function AppShell({
+  current,
+  header = true,
+  children,
+}: {
+  current: AppTab | null;
+  /** false: no logo row (an animal's page starts with its own Back and Edit row). */
+  header?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <NavPending>
-      <Shell current={current}>{children}</Shell>
+      <Shell current={current} header={header}>
+        {children}
+      </Shell>
     </NavPending>
   );
 }
 
-function Shell({ current: page, children }: { current: AppTab | null; children: React.ReactNode }) {
+/** An animal's own page (not Add, not Edit): it has no logo row. */
+const isAnimalPage = (path: string) => /^\/animals\/[^/]+$/.test(path) && path !== "/animals/new";
+
+function Shell({
+  current: page,
+  header,
+  children,
+}: {
+  current: AppTab | null;
+  header: boolean;
+  children: React.ReactNode;
+}) {
   const onSettings = useCurrentTab(page) === "/settings";
+  // While a tapped link loads, the header matches the screen that is coming.
+  const target = useNavTarget();
+  const showHeader = target ? !isAnimalPage(target) : header;
   return (
     <>
       <div className="mx-auto min-h-dvh max-w-md px-4 pb-32 pt-3">
-        <header className="mb-4 flex h-14 items-center justify-between">
-          <Link href="/today" aria-label="Bredda, go to Today" className="-ml-1 rounded-xl p-1">
-            <Logo />
-          </Link>
-          <Link
-            href="/settings"
-            aria-label="Settings"
-            aria-current={onSettings ? "page" : undefined}
-            className={`-mr-1 flex h-12 w-12 items-center justify-center rounded-full transition-colors active:bg-black/5 ${
-              onSettings ? "bg-brand-50 text-brand-800" : "text-muted"
-            }`}
-          >
-            <IconOrSpinner>
-              <GearIcon className="h-6 w-6" />
-            </IconOrSpinner>
-          </Link>
-        </header>
+        {showHeader && (
+          <header className="mb-4 flex h-14 items-center justify-between">
+            <Link href="/today" aria-label="Bredda, go to Today" className="-ml-1 rounded-xl p-1">
+              <Logo />
+            </Link>
+            <Link
+              href="/settings"
+              aria-label="Settings"
+              aria-current={onSettings ? "page" : undefined}
+              className={`-mr-1 flex h-12 w-12 items-center justify-center rounded-full transition-colors active:bg-black/5 ${
+                onSettings ? "bg-brand-50 text-brand-800" : "text-muted"
+              }`}
+            >
+              <IconOrSpinner>
+                <GearIcon className="h-6 w-6" />
+              </IconOrSpinner>
+            </Link>
+          </header>
+        )}
         <PendingPage>{children}</PendingPage>
       </div>
       <AppNav current={page} />

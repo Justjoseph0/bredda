@@ -61,12 +61,18 @@ export function AnimalsLoading() {
   );
 }
 
-/** An animal: her ear tag and the card for where she is now. */
+/** An animal: her ear tag and name, and the card for where she is now. */
 export function AnimalSkeleton() {
   return (
     <Status label="Loading…">
       <div aria-hidden>
-        <span className="-mt-11 mx-auto block h-[7.2rem] w-24 animate-pulse rounded-[2.5rem_2.5rem_1.5rem_1.5rem] bg-stone-200" />
+        <div className="flex items-center gap-5">
+          <span className="block h-[8.4rem] w-28 shrink-0 animate-pulse rounded-[2.5rem_2.5rem_1.5rem_1.5rem] bg-stone-200" />
+          <span className="flex-1 space-y-3">
+            <span className={`${bar} h-8 w-4/5`} />
+            <span className={`${bar} h-5 w-3/5 bg-stone-100`} />
+          </span>
+        </div>
         <span className={`${block} mt-3 h-64`} />
       </div>
     </Status>
@@ -74,11 +80,11 @@ export function AnimalSkeleton() {
 }
 
 /** The link back to the list, as on an animal's page. */
-export function BackToAnimals({ children }: { children?: React.ReactNode }) {
+export function BackToAnimals({ children, className = "mb-3" }: { children?: React.ReactNode; className?: string }) {
   return (
     <Link
       href="/animals"
-      className="-ml-2 mb-3 inline-flex h-12 items-center gap-2 rounded-xl px-2 text-lg font-bold text-brand-800 active:bg-brand-50"
+      className={`-ml-2 ${className} inline-flex h-12 items-center gap-2 rounded-xl px-2 text-lg font-bold text-brand-800 active:bg-brand-50`}
     >
       <ArrowLeft />
       My animals
@@ -91,7 +97,7 @@ export function AnimalLoading() {
   return (
     <>
       <div className="flex items-start justify-between">
-        <BackToAnimals />
+        <BackToAnimals className="mb-0" />
         <span aria-hidden className="mt-3 block h-6 w-16 animate-pulse rounded-full bg-stone-200" />
       </div>
       <AnimalSkeleton />

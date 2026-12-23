@@ -148,24 +148,28 @@ async function AnimalListImpl() {
                     className="relative flex min-h-[4.5rem] items-center gap-3 py-2.5 active:bg-black/5"
                   >
                     <LinkPendingOverlay />
+                    {/* Name, tag and label on the first line; the job gets the whole width below,
+                        so neither wraps badly on a 360px phone. */}
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline gap-2">
-                        <span className="truncate text-xl font-extrabold leading-tight">
-                          {a.name ?? `Tag ${a.tagNumber}`}
+                      <span className="flex items-start gap-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="break-words text-xl font-extrabold leading-tight">
+                            {a.name ?? `Tag ${a.tagNumber}`}
+                          </span>
+                          {a.name && a.tagNumber && (
+                            <span className="whitespace-nowrap text-base font-semibold text-muted"> · Tag {a.tagNumber}</span>
+                          )}
                         </span>
-                        {a.name && a.tagNumber && (
-                          <span className="shrink-0 text-base font-semibold text-muted">Tag {a.tagNumber}</span>
-                        )}
+                        {status && <StatusBadge status={status.status} dueDate={status.dueDate} today={today} small />}
                       </span>
                       <span
-                        className={`block text-base font-semibold leading-snug ${
+                        className={`mt-0.5 block text-base font-semibold leading-snug ${
                           next && next.daysLate > RED_AFTER_DAYS_LATE ? "text-red-800" : "text-muted"
                         }`}
                       >
                         {next ? next.text : statusLine(status)}
                       </span>
                     </span>
-                    {status && <StatusBadge status={status.status} dueDate={status.dueDate} today={today} />}
                   </Link>
                 </li>
               ))}

@@ -5,9 +5,8 @@ import { AppShell } from "@/components/AppNav";
 import { PushPrompt } from "@/components/push/PushPrompt";
 import { DeleteEventButton } from "@/components/DeleteEventButton";
 import { DoneButton } from "@/components/DoneButton";
-import { NextStep } from "@/components/EmptyState";
 import { AnimalLoading, BackToAnimals } from "@/components/PageLoading";
-import { CalendarIcon, ChevronRight, ClockIcon, PencilIcon } from "@/components/Icons";
+import { ChevronRight, ClockIcon, PencilIcon } from "@/components/Icons";
 import { EventLogger } from "@/components/EventLogger";
 import { LinkSpinner } from "@/components/LinkPending";
 import { ReminderItem } from "@/components/ReminderItem";
@@ -62,7 +61,7 @@ function savedRecently(createdAt: Date): boolean {
 
 export default function AnimalPage({ params, searchParams }: PageProps<"/animals/[id]">) {
   return (
-    <AppShell current="/animals">
+    <AppShell current="/animals" header={false}>
       <main>
         <Suspense fallback={<AnimalLoading />}>
           <AnimalDetails params={params} searchParams={searchParams} />
@@ -76,12 +75,14 @@ export default function AnimalPage({ params, searchParams }: PageProps<"/animals
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-/** The coloured card for where she is now. */
-const CARD: Record<Exclude<BreedingStatus, "OPEN">, string> = {
-  SERVED: "bg-sky-800 text-white",
-  PREGNANT: "bg-pregnant text-white",
-  DUE_SOON: "bg-action text-paper",
+/** The small coloured label on the dark card for where she is now. */
+const PILL: Record<Exclude<BreedingStatus, "OPEN">, string> = {
+  SERVED: "bg-sky-200 text-sky-950",
+  PREGNANT: "bg-emerald-200 text-emerald-950",
+  DUE_SOON: "bg-accent-400 text-action",
 };
+/** The main card is dark brown, and red only when something is late. */
+const cardColour = (late: boolean) => (late ? "bg-red-800 text-white" : "bg-action text-paper");
 
 /** "15 APR", as printed on the landing page's tag. */
 function tagDate(iso: string): string {
@@ -190,6 +191,8 @@ async function AnimalDetailsImpl({
   const nextJob = jobs.find((j) => j !== birthJob);
   const mainJob = status && status.status !== "OPEN" ? (birthJob ?? nextJob) : birthJob;
   const otherJobs = jobs.filter((j) => j !== mainJob);
+  // A job past its day turns the card red.
+  const nextLate = nextJob !== undefined && lateness(today, nextJob.at).days > 0;
 
   const due = !status
     ? "MALE"
@@ -225,7 +228,7 @@ async function AnimalDetailsImpl({
     <div className="space-y-8">
       <div>
         <div className="flex items-start justify-between">
-          <BackToAnimals>
+          <BackToAnimals className="mb-0">
             <LinkSpinner />
           </BackToAnimals>
           <Link
@@ -237,17 +240,27 @@ async function AnimalDetailsImpl({
             <LinkSpinner />
           </Link>
         </div>
-        <h1 className="sr-only">{label}</h1>
-        <EarTag
-          id={`tag-${animal.id}`}
-          name={(animal.name ?? "").toUpperCase()}
-          number={(animal.tagNumber ?? "").toUpperCase()}
-          due={due}
-          dueLabel={status?.dueDate ? "DUE" : null}
-          label={`${isFemale ? "Her" : "His"} ear tag: ${spoken}`}
-          // The narrow top of the tag sits between Back and Edit.
-          className="mx-auto -mt-11 w-24"
-        />
+        <div className="flex items-center gap-5">
+          <EarTag
+            id={`tag-${animal.id}`}
+            name={(animal.name ?? "").toUpperCase()}
+            number={(animal.tagNumber ?? "").toUpperCase()}
+            due={due}
+            dueLabel={status?.dueDate ? "DUE" : null}
+            label={`${isFemale ? "Her" : "His"} ear tag: ${spoken}`}
+            className="w-28 shrink-0 pl-1"
+          />
+          <div className="min-w-0 flex-1">
+            <h1 className="break-words text-[1.75rem] font-extrabold leading-tight tracking-tight">{label}</h1>
+            <p className="mt-1 text-lg font-bold text-muted">
+              {TYPE_LABELS[animal.type].one}
+              {animal.tagNumber && <> · Tag {animal.tagNumber}</>}
+            </p>
+            {!isFemale && (
+              <p className="mt-1 text-lg font-medium text-ink">You can pick him when you cross a female</p>
+            )}
+          </div>
+        </div>
 
         <div className="mt-3 space-y-3">
           {saved && (
@@ -270,13 +283,16 @@ async function AnimalDetailsImpl({
           )}
 
           {status && !birthJob && status.status !== "OPEN" && (
-            <section aria-label="Her next job" className={`rounded-3xl p-4 ${CARD[status.status]}`}>
-              <p className="text-base font-extrabold uppercase tracking-wide opacity-90">
-                {STATUS_LABELS[status.status]} · Next job
+            <section aria-label="Her next job" className={`rounded-3xl p-4 ${cardColour(nextLate)}`}>
+              <p className="flex items-center gap-2 text-base font-extrabold uppercase tracking-wide">
+                <span className={`rounded-full px-2.5 py-0.5 text-sm normal-case tracking-normal ${PILL[status.status]}`}>
+                  {STATUS_LABELS[status.status]}
+                </span>
+                <span className="opacity-90">Next job</span>
               </p>
               {nextJob ? (
                 <>
-                  <h2 className="text-[1.65rem] font-extrabold leading-tight tracking-tight">
+                  <h2 className="mt-1 text-[1.65rem] font-extrabold leading-tight tracking-tight">
                     {reminderLabel(nextJob.type, nextJob.due, animal.type, today)}
                   </h2>
                   <p className="mt-0.5 flex items-center gap-1.5 text-lg font-bold">
@@ -297,7 +313,7 @@ async function AnimalDetailsImpl({
                   )}
                 </>
               ) : (
-                <h2 className="text-[1.65rem] font-extrabold leading-tight tracking-tight">Nothing to do now</h2>
+                <h2 className="mt-1 text-[1.65rem] font-extrabold leading-tight tracking-tight">Nothing to do now</h2>
               )}
 
               {status.dueDate && (
@@ -343,16 +359,7 @@ async function AnimalDetailsImpl({
             </div>
           </details>
         </>
-      ) : (
-        <NextStep
-          tone="quiet"
-          icon={<CalendarIcon className="h-6 w-6" />}
-          title="Breeding records are on females"
-          text="When you add the day you crossed one of your females, you can pick this male."
-          href="/animals"
-          button="Go to my females"
-        />
-      )}
+      ) : null}
 
       <section>
         <h2 className="mb-2 text-2xl font-extrabold tracking-tight">About {isFemale ? "her" : "him"}</h2>

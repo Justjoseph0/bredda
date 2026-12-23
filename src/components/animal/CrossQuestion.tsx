@@ -20,34 +20,26 @@ type Props = {
 };
 
 const big =
-  "flex h-16 items-center justify-center rounded-2xl px-2 text-xl font-extrabold leading-tight transition-transform active:scale-[0.97] disabled:opacity-70";
+  "flex h-14 items-center justify-center rounded-2xl px-2 text-xl font-extrabold leading-tight transition-transform active:scale-[0.97] disabled:opacity-70";
 
 /**
  * A female not crossed yet: "When did you cross her?" Today or Yesterday saves at once;
  * Pick a date opens a date (and male) picker. "She's on heat now" saves In heat for today.
- * After saving, the page shows her next job, with Undo (see SavedNote).
+ * After saving, the page shows her next job, with Undo (see SavedNote). "I don't know the date"
+ * saves nothing: she stays not crossed.
  */
-export function CrossQuestion({
-  animalId,
-  males,
-  today,
-  heatToday = false,
-}: Props) {
+export function CrossQuestion({ animalId, males, today, heatToday = false }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [picking, setPicking] = useState(false);
+  const [unknown, setUnknown] = useState(false);
   const [date, setDate] = useState(today);
   const [sireId, setSireId] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function save(
-    type: EventTypeValue,
-    day: string,
-    which: string,
-    sire: string | null = null,
-  ) {
+  function save(type: EventTypeValue, day: string, which: string, sire: string | null = null) {
     setChosen(which);
     setError(null);
     startTransition(async () => {
@@ -64,37 +56,50 @@ export function CrossQuestion({
       // Her page now shows the next job, and "Saved … Undo" for this event.
       router.replace(`${pathname}?saved=${result.eventId}`);
       // A crossing is the moment to offer phone reminders (src/components/push/PushPrompt.tsx).
-      if (type === "SERVED")
-        window.dispatchEvent(new Event(CROSSING_SAVED_EVENT));
+      if (type === "SERVED") window.dispatchEvent(new Event(CROSSING_SAVED_EVENT));
     });
   }
 
-  const label = (which: string, text: string) =>
-    pending && chosen === which ? "Saving…" : text;
+  const label = (which: string, text: string) => (pending && chosen === which ? "Saving…" : text);
   const errorText = error && (
     <p role="alert" className={`${errorBox} mt-3`}>
       {error}
     </p>
   );
 
-  return (
-    <section
-      aria-labelledby="cross-question"
-      className="rounded-3xl bg-action p-4 text-paper"
+  const heatButton = !heatToday && (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() => save("IN_HEAT", today, "heat")}
+      className="mt-1 h-12 w-full rounded-xl text-lg font-bold underline underline-offset-4 active:bg-white/10"
     >
-      <h2
-        id="cross-question"
-        className="text-[1.4rem] font-extrabold leading-tight tracking-tight"
-      >
+      {label("heat", "She’s on heat now")}
+    </button>
+  );
+
+  return (
+    <section aria-labelledby="cross-question" className="rounded-3xl bg-action p-4 text-paper">
+      <h2 id="cross-question" className="text-[1.4rem] font-extrabold leading-tight tracking-tight">
         When did you cross her?
       </h2>
+      {!picking && !unknown && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            setUnknown(true);
+            setError(null);
+          }}
+          className="-ml-1 h-10 rounded-lg px-1 text-base font-bold underline underline-offset-4 opacity-90 active:bg-white/10"
+        >
+          I don’t know the date
+        </button>
+      )}
 
       {picking ? (
         <div className="mt-3 space-y-3">
-          <label
-            htmlFor={`cross-date-${animalId}`}
-            className="block text-lg font-bold"
-          >
+          <label htmlFor={`cross-date-${animalId}`} className="block text-lg font-bold">
             Day she was crossed
           </label>
           <input
@@ -107,10 +112,7 @@ export function CrossQuestion({
           />
           {males.length > 0 && (
             <div>
-              <label
-                htmlFor={`cross-sire-${animalId}`}
-                className="mb-1 block text-lg font-bold"
-              >
+              <label htmlFor={`cross-sire-${animalId}`} className="mb-1 block text-lg font-bold">
                 Which male? (optional)
               </label>
               <select
@@ -149,9 +151,25 @@ export function CrossQuestion({
           </button>
           {errorText}
         </div>
+      ) : unknown ? (
+        <>
+          <p role="status" className="mt-3 rounded-2xl bg-white/10 p-4 text-xl font-bold leading-snug">
+            Come back when she’s on heat or you cross her.
+          </p>
+          {heatButton}
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => setUnknown(false)}
+            className="h-12 w-full rounded-xl text-lg font-bold underline underline-offset-4 opacity-90 active:bg-white/10"
+          >
+            I know the date
+          </button>
+          {errorText}
+        </>
       ) : (
         <>
-          <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <div className="mt-1 grid grid-cols-2 gap-2.5">
             <button
               type="button"
               disabled={pending}
@@ -182,16 +200,7 @@ export function CrossQuestion({
             <CalendarIcon className="h-6 w-6" />
             Pick a date
           </button>
-          {!heatToday && (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => save("IN_HEAT", today, "heat")}
-              className="mt-1 h-12 w-full rounded-xl text-lg font-bold underline underline-offset-4 active:bg-white/10"
-            >
-              {label("heat", "She’s on heat now")}
-            </button>
-          )}
+{heatButton}
           {errorText}
         </>
       )}

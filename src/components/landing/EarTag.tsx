@@ -59,7 +59,7 @@ export function EarTag({
   const stamp = `${id}-stamp`;
   // "15 SEPT" is still a date; anything longer is words.
   const lines = due.length > 7 ? splitLines(due) : null;
-  const top = fitTop(name, number);
+  const top = nameLines(name, number);
   return (
     <div className={className}>
       <div className="-rotate-6">
@@ -100,14 +100,25 @@ export function EarTag({
                 fontFamily="'Arial Narrow', 'sans-serif-condensed', 'Roboto Condensed', Arial, sans-serif"
                 fontWeight="700"
               >
-                <text x="46" y="170" fontSize="23" letterSpacing="1.5" rotate={tilt(top, 2)}>
-                  {top}
-                </text>
+                {top.map((line, i) => (
+                  <text
+                    key={i}
+                    x="46"
+                    y={170 + i * 26}
+                    fontSize="23"
+                    letterSpacing="1.5"
+                    rotate={tilt(line.text, 2 + i)}
+                    textLength={line.squeeze}
+                    lengthAdjust={line.squeeze ? "spacingAndGlyphs" : undefined}
+                  >
+                    {line.text}
+                  </text>
+                ))}
                 <text x="254" y="171" fontSize="23" letterSpacing="1.5" textAnchor="end" rotate={tilt(number, 5)}>
                   {number}
                 </text>
                 {dueLabel && (
-                  <text x="150" y="226" fontSize="27" letterSpacing="4" textAnchor="middle" rotate={tilt(dueLabel, 7)}>
+                  <text x="150" y={top.length > 1 ? 232 : 226} fontSize="27" letterSpacing="4" textAnchor="middle" rotate={tilt(dueLabel, 7)}>
                     {dueLabel}
                   </text>
                 )}
@@ -163,9 +174,23 @@ function splitLines(text: string): string[] {
   return lines.length > 2 ? [lines[0], lines.slice(1).join(" ")] : lines;
 }
 
-/** The name, cut short with "…" so it never runs into the number on the same line. */
-function fitTop(name: string, number: string): string {
-  // About 12.5 units a letter at this size; 208 units between the two edges, 14 apart.
-  const room = Math.floor((208 - (number ? number.length * 12.5 + 14 : 0)) / 12.5);
-  return name.length <= room ? name : `${name.slice(0, Math.max(1, room - 1))}…`;
+// About 12.5 units a letter at the name's size; 208 units between the tag's two edges.
+const LETTER = 12.5;
+const ROW = 208;
+
+/**
+ * The name on one line beside the number, or on two lines when it is long (the second line
+ * has the whole width). Never cut short: a line that is still too long is squeezed to fit.
+ */
+function nameLines(name: string, number: string): { text: string; squeeze?: number }[] {
+  const first = ROW - (number ? number.length * LETTER + 14 : 0);
+  const fit = (text: string, room: number) =>
+    text.length * LETTER > room ? { text, squeeze: room } : { text };
+  if (name.length * LETTER <= first) return [{ text: name }];
+  const words = name.split(" ");
+  let one = words[0];
+  let i = 1;
+  while (i < words.length && (one + " " + words[i]).length * LETTER <= first) one += " " + words[i++];
+  const two = words.slice(i).join(" ");
+  return two ? [fit(one, first), fit(two, ROW)] : [fit(one, first)];
 }

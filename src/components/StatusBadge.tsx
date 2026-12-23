@@ -21,14 +21,21 @@ export function StatusBadge({
   status,
   dueDate,
   today,
+  small = false,
 }: {
   status: StatusResult["status"];
   dueDate?: string | null;
   today: string;
+  /** Smaller, for the animals list. */
+  small?: boolean;
 }) {
   const s = STYLES[kindOf(status, dueDate, today)];
   return (
-    <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-base font-extrabold ${s.pill}`}>
+    <span
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full font-extrabold ${
+        small ? "px-2.5 py-0.5 text-sm" : "px-3 py-1 text-base"
+      } ${s.pill}`}
+    >
       {s.label}
     </span>
   );

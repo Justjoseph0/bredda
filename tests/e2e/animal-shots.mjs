@@ -13,6 +13,7 @@ p.setDefaultTimeout(15000);
 
 async function shot(name, { full = true } = {}) {
   await p.waitForLoadState("networkidle");
+  await p.evaluate(() => window.scrollTo(0, 0));
   await p.waitForTimeout(300);
   await p.screenshot({ path: `${OUT}/shot-animal-${name}-screen.png` });
   if (full) await p.screenshot({ path: `${OUT}/shot-animal-${name}-full.png`, fullPage: true });
@@ -52,6 +53,10 @@ await shot("1-after-adding-female");
 await p.getByRole("button", { name: "Pick a date" }).click();
 await shot("2-not-crossed-pick-a-date", { full: false });
 await p.getByRole("button", { name: "Cancel" }).click();
+
+await p.getByRole("button", { name: "I don’t know the date" }).click();
+await shot("2b-not-crossed-dont-know-the-date", { full: false });
+await p.getByRole("button", { name: "I know the date" }).click();
 
 await p.locator("summary", { hasText: "Something else happened" }).click();
 await shot("3-not-crossed-something-else-open");
