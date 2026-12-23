@@ -42,7 +42,7 @@ function down(): CodeProblem {
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** This phone's requester value, made and stored in a cookie the first time. */
-async function requesterHash(create: boolean): Promise<string | null> {
+export async function requesterHash(create: boolean): Promise<string | null> {
   const store = await cookies();
   let value = store.get(REQUESTER_COOKIE)?.value;
   if (!value && create) {

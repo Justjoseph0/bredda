@@ -20,12 +20,13 @@ import webpush from "web-push";
 import { startFakePush } from "./fake-push.mjs";
 import { startFakeTermii } from "./fake-termii.mjs";
 import { FAKE_VERIFYNOW, startFakeVerifyNow } from "./fake-verifynow.mjs";
+import { FAKE_GOOGLE, startFakeGoogle } from "./fake-google.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const HERE = join(ROOT, "tests/e2e");
 const OUT = join(HERE, ".output");
 mkdirSync(OUT, { recursive: true });
-const PORTS = { db: 5544, app: 3918, weekAhead: 3920, sunday: 3921, monday: 3922, termii: 4999, push: 4998, verifynow: 4997 };
+const PORTS = { db: 5544, app: 3918, weekAhead: 3920, sunday: 3921, monday: 3922, termii: 4999, push: 4998, verifynow: 4997, google: 4996 };
 // E2E_POSTGRES_PORT: use a real Postgres already running on this computer (user and password
 // "postgres") instead of PGlite, in a new database made for this run. PGlite cannot take many
 // connections at once, so the tests of requests arriving together need real Postgres.
@@ -40,6 +41,7 @@ const DB_URL = REAL_PG_PORT
 const SUITES = {
   signup: ["sms", "termii", "invite", "closed"],
   codes: ["sms"],
+  google: ["sms", "termii", "invite", "closed"],
   settings: ["sms", "invite"],
   "animals-list": ["invite"],
   "add-animal": ["invite"],
@@ -52,8 +54,12 @@ const SUITES = {
   "cron-sms": ["sms", "invite"],
 };
 const TERMII_ENV = { TERMII_API_KEY: "fake-key", TERMII_BASE_URL: `http://127.0.0.1:${PORTS.termii}`, TERMII_SENDER_ID: "Bredda" };
+// "Continue with Google" through the fake Google, in every mode but termii (which checks that
+// the button is hidden without the keys).
+const GOOGLE_ENV = { GOOGLE_CLIENT_ID: FAKE_GOOGLE.clientId, GOOGLE_CLIENT_SECRET: FAKE_GOOGLE.secret, GOOGLE_TEST_ORIGIN: `http://127.0.0.1:${PORTS.google}` };
 const MODES = {
   sms: {
+    ...GOOGLE_ENV,
     ...TERMII_ENV,
     VERIFYNOW_CUSTOMER_ID: FAKE_VERIFYNOW.customerId,
     VERIFYNOW_KEY: FAKE_VERIFYNOW.key,
@@ -62,8 +68,8 @@ const MODES = {
     SUPPORT_WHATSAPP: "0809 123 4567",
   },
   termii: { ...TERMII_ENV, INVITE_CODE: "FARM2027", SUPPORT_WHATSAPP: "0809 123 4567" },
-  invite: { INVITE_CODE: "FARM2027", SUPPORT_WHATSAPP: "0809 123 4567" },
-  closed: {},
+  invite: { ...GOOGLE_ENV, INVITE_CODE: "FARM2027", SUPPORT_WHATSAPP: "0809 123 4567" },
+  closed: { ...GOOGLE_ENV },
 };
 
 const args = process.argv.slice(2);
@@ -122,6 +128,7 @@ function appEnv(mode, extra = {}) {
   for (const name of ["TERMII_API_KEY", "TERMII_BASE_URL", "TERMII_SENDER_ID", "INVITE_CODE", "SUPPORT_WHATSAPP", "CODE_SMS_DAILY_LIMIT", "CODE_SMS_IP_DAILY_LIMIT", "CRON_SECRET", "PUSH_TEST_ORIGIN"]) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VERIFYNOW_")) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VAPID_")) delete env[name];
+  for (const name of Object.keys(env)) if (name.startsWith("GOOGLE_")) delete env[name];
   return { ...env, ...SHARED, ...(mode ? MODES[mode] : {}), ...extra };
 }
 function assertLocal(env) {
@@ -243,6 +250,7 @@ for (const mode of ["sms", "termii", "invite", "closed"]) {
   console.log(`\n==== Server in ${mode} mode ====`);
   const termii = mode === "sms" || mode === "termii" ? await startFakeTermii(PORTS.termii) : null;
   const verifynow = mode === "sms" ? await startFakeVerifyNow(PORTS.verifynow) : null;
+  const google = await startFakeGoogle(PORTS.google);
   const log = join(OUT, `server-${mode}.log`);
   const env = appEnv(mode);
   assertLocal(env);
@@ -282,6 +290,7 @@ for (const mode of ["sms", "termii", "invite", "closed"]) {
   for (const s of shifted) await stop(s);
   if (termii) await new Promise((r) => termii.close(r));
   if (verifynow) await new Promise((r) => verifynow.close(r));
+  await new Promise((r) => google.close(r));
 }
 
 await new Promise((r) => push.close(r));

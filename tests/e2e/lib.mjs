@@ -22,6 +22,8 @@ export const CRON_SECRET = process.env.E2E_CRON_SECRET ?? "";
 export const TERMII = "http://localhost:4999";
 /** Fake VerifyNow: makes and checks sign-up and Forgot PIN codes (SMS mode only). */
 export const VERIFYNOW = "http://127.0.0.1:4997";
+/** Fake Google: its sign-in page is a form where the test says which Google account to be. */
+export const GOOGLE = "http://127.0.0.1:4996";
 export const INVITE_CODE = "FARM2027";
 export const SUPPORT_WHATSAPP = "0809 123 4567";
 export const MODE = process.env.E2E_MODE ?? "invite";
@@ -283,4 +285,20 @@ export async function makePhone(db, { userId, sessionId }, kind = "push") {
     [phoneId, userId, sessionId, endpoint, keys.p256dh, keys.authB64],
   );
   return { phoneId, endpoint, path: new URL(endpoint).pathname, keys };
+}
+
+/**
+ * Taps "Continue with Google" on the page that is open (or opens /login first), chooses the Google
+ * account on the fake Google page, and waits until the app has taken the farmer back.
+ */
+export async function googleSignIn(page, { sub, email, verified = true, cancel = false, from = `${BASE}/login` }) {
+  if (!page.url().startsWith(from)) await page.goto(from);
+  await page.getByRole("link", { name: "Continue with Google" }).click();
+  await page.waitForURL(`${GOOGLE}/**`);
+  await page.fill("#g-sub", sub);
+  await page.fill("#g-email", email);
+  await page.selectOption("#g-verified", String(verified));
+  await page.click(cancel ? "#g-cancel" : "#g-continue");
+  await page.waitForURL((u) => u.origin === new URL(BASE).origin && !u.pathname.startsWith("/api/"));
+  await page.waitForLoadState("networkidle");
 }
