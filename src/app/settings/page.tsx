@@ -9,6 +9,7 @@ import { SmsToggle } from "@/components/SmsToggle";
 import { PushSettings } from "@/components/push/PushSettings";
 import { GoogleSettings } from "@/components/google/GoogleSettings";
 import { TimeZoneNote } from "@/components/TimeZoneNote";
+import { AddPhoneForm } from "@/components/AddPhoneForm";
 import { card, errorBox, secondaryButton } from "@/components/styles";
 import { measure } from "@/lib/perf";
 import { googleConfig } from "@/lib/google";
@@ -17,6 +18,7 @@ import { formatNigerianPhone } from "@/lib/phone";
 import { pushConfig } from "@/lib/push";
 import { requireUser } from "@/lib/session";
 import { termiiReady } from "@/lib/verification";
+import { verifyNowReady } from "@/lib/verifynow";
 
 export const metadata = { title: "Settings · Bredda" };
 
@@ -76,6 +78,8 @@ async function SettingsContentImpl() {
               <p className="text-xl font-bold">{phone}</p>
             </div>
           )}
+          {/* Adding a number needs an SMS code, so only while codes are set up. */}
+          {!phone && verifyNowReady() && <AddPhoneForm />}
           <GoogleSettings email={user.googleEmail} hasPhone={phone !== null} available={googleConfig() !== null} />
           <form action={logout}>
             <SubmitButton pendingLabel="Logging out…" className={secondaryButton}>
@@ -92,9 +96,17 @@ function SettingsContent() {
   return measure("page /settings", SettingsContentImpl, { page: true });
 }
 
-/** What happened when the farmer came back from adding Google (?google=...). */
+/** What happened after adding Google (?google=...) or a phone number (?phone=added). */
 async function GoogleNotice({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const key = (await searchParams).google;
+  const params = await searchParams;
+  if (params.phone === "added") {
+    return (
+      <p role="status" className="mb-5 rounded-2xl border-2 border-brand-200 bg-brand-50 p-4 text-lg font-medium">
+        Your phone number is added. You can now log in with it and your PIN too.
+      </p>
+    );
+  }
+  const key = params.google;
   if (typeof key !== "string") return null;
   if (key === "added" || key === "already") {
     return (

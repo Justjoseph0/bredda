@@ -5,7 +5,7 @@
 // Facebook; nothing personal in the server log.
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
-import { BASE, GOOGLE, MODE, OUT, SERVER_LOG, connectDb, e164, googleSignIn, newContext, phone, signUp, suite } from "./lib.mjs";
+import { BASE, GOOGLE, MODE, OUT, SERVER_LOG, connectDb, e164, googleSignIn, lastCode, newContext, phone, signUp, suite } from "./lib.mjs";
 
 const { check, done } = suite();
 const db = await connectDb();
@@ -79,6 +79,9 @@ if (MODE === "invite" || MODE === "closed") {
   const p = await page();
   await googleSignIn(p, { sub: s, email: mail("existing") });
   check(new URL(p.url()).pathname === "/today", `${MODE}: Google account that has Bredda logs in`, p.url());
+  await p.goto(`${BASE}/settings`);
+  await p.waitForLoadState("networkidle");
+  check((await p.getByTestId("add-phone").count()) === 0, `${MODE}: no Add a phone number without SMS codes`);
   const p2 = await page();
   await googleSignIn(p2, { sub: sub("new"), email: mail("new") });
   check(p2.url().includes("/login?google=no-account"), `${MODE}: a new Google account is not let in`, p2.url());
@@ -188,10 +191,58 @@ if (MODE === "sms") {
     await pl.goto(`${BASE}/settings`);
     await pl.waitForLoadState("networkidle");
     const text = await pl.getByRole("main").innerText();
-    check(!text.includes("Phone number") && !/Remove Google/.test(text), "Google-only: no phone row, Google cannot be removed");
+    check(!/0\d{3} \d{3} \d{4}/.test(text) && !/Remove Google/.test(text) && !/SMS reminders/.test(text), "Google-only: no phone number, no SMS switch, Google cannot be removed");
     check(text.includes(mail("london").toLowerCase()), "Google-only: Settings shows the Google email");
     check((await pl.getByTestId("time-zone-note").count()) === 1, "outside Nigeria: the note is in Settings too");
     await pl.screenshot({ path: `${OUT}/google-settings-only-google.png`, fullPage: true });
+    // Add a phone number: a number with an account is refused; a new one gets a code, then works.
+    const add = pl.getByTestId("add-phone");
+    check((await add.count()) === 1, "Google-only: Settings offers Add a phone number");
+    const sentBefore = (await db.query(`SELECT count(*)::int n FROM "SmsLog" WHERE purpose='ADD_PHONE'`)).rows[0].n;
+    await pl.fill("#add-phone", phone("611"));
+    await pl.fill("#add-pin", "7391");
+    await pl.fill("#add-pin-again", "7391");
+    await pl.getByRole("button", { name: "Send code" }).click();
+    await add.getByRole("alert").waitFor();
+    check((await add.getByRole("alert").innerText()).includes("already has a Bredda account"), "a number that has an account: refused", await add.getByRole("alert").innerText());
+    check((await db.query(`SELECT count(*)::int n FROM "SmsLog" WHERE purpose='ADD_PHONE'`)).rows[0].n === sentBefore, "and no SMS sent");
+    await pl.fill("#add-phone", phone("613"));
+    await pl.fill("#add-pin", "7391");
+    await pl.fill("#add-pin-again", "7391");
+    await pl.getByRole("button", { name: "Send code" }).click();
+    await pl.locator("#code").waitFor();
+    await pl.screenshot({ path: `${OUT}/google-settings-add-phone-code.png`, fullPage: true });
+
+    // Another Google account asking a code for the same number straight away: the number's wait applies.
+    const rival = await page();
+    await googleSignIn(rival, { sub: sub("rival"), email: mail("rival") });
+    await rival.goto(`${BASE}/settings`);
+    await rival.fill("#add-phone", phone("613"));
+    await rival.fill("#add-pin", "2468");
+    await rival.fill("#add-pin-again", "2468");
+    await rival.getByRole("button", { name: "Send code" }).click();
+    await rival.getByTestId("add-phone").getByRole("alert").waitFor();
+    check((await rival.getByTestId("add-phone").getByRole("alert").innerText()).includes("Please wait"), "same number from another account at once: must wait, like sign-up", await rival.getByTestId("add-phone").getByRole("alert").innerText());
+
+    await pl.fill("#code", await lastCode(e164("613")));
+    await pl.waitForURL(`${BASE}/settings?phone=added`);
+    await pl.waitForLoadState("networkidle");
+    const londonRow = (await db.query(`SELECT id, phone, "pinHash" IS NOT NULL AS pin FROM "User" WHERE "googleSub"=$1`, [sub("london")])).rows[0];
+    check(londonRow.phone === e164("613") && londonRow.pin, "right code: number and PIN added to the Google account", londonRow.phone);
+    check((await pl.getByRole("status").first().innerText()).includes("phone number is added"), "says so");
+    const viaPhone = await page();
+    await viaPhone.goto(`${BASE}/login`);
+    await viaPhone.fill("#phone", phone("613"));
+    await viaPhone.fill("#pin", "7391");
+    await viaPhone.getByRole("button", { name: "Log in" }).click();
+    await viaPhone.waitForURL("**/today");
+    const viaPhoneUser = (await db.query(`SELECT "userId" FROM "Session" ORDER BY "createdAt" DESC LIMIT 1`)).rows[0].userId;
+    check(viaPhoneUser === londonRow.id, "then the phone number and PIN log in to the same account");
+    await pl.goto(`${BASE}/settings`);
+    await pl.waitForLoadState("networkidle");
+    check((await pl.getByRole("button", { name: "Remove Google" }).count()) === 1 && (await pl.getByTestId("add-phone").count()) === 0, "with a phone number now: Remove Google offered, no Add phone, no Remove phone");
+    check((await pl.getByText("Remove phone").count()) === 0, "no Remove phone");
+
     const lagos = await newContext(b, { timezoneId: "Africa/Lagos" }, { ip: nextIp() });
     const pn = await lagos.newPage();
     await googleSignIn(pn, { sub: sub("lagos"), email: mail("lagos") });
