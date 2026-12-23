@@ -1,10 +1,10 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { logBreedingEvent } from "@/app/actions/breeding";
 import { EVENT_LABELS, type EventTypeValue } from "@/lib/breeding";
 import { CROSSING_SAVED_EVENT } from "@/lib/push-client";
-import { CheckIcon } from "./Icons";
 import { errorBox, primaryButton, quietButton, textInput } from "./styles";
 
 export type MaleOption = { id: string; label: string };
@@ -12,9 +12,9 @@ export type MaleOption = { id: string; label: string };
 type Props = {
   animalId: string;
   animalLabel: string;
-  /** Which buttons to show. The list shows two, the animal page shows all five. */
+  /** Which buttons to show ("Something else happened" on her page). */
   types: readonly EventTypeValue[];
-  /** Males of the same kind, for "Served". */
+  /** Males of the same kind, for "Crossed". */
   males: MaleOption[];
   /** Today in Nigeria, YYYY-MM-DD. */
   today: string;
@@ -23,13 +23,15 @@ type Props = {
 const choiceButton =
   "flex min-h-14 items-center justify-center rounded-2xl border-2 border-brand-200 bg-brand-50 px-3 py-2 text-center text-lg font-bold leading-tight text-brand-900 transition-[background-color,transform] active:scale-[0.97] active:bg-brand-100";
 
-// Tap a button, then tap Save: two taps to record an event dated today.
+// Tap a button, then tap Save: two taps to record an event dated today. Her page then shows
+// "Saved … Undo" at the top (SavedNote), with her new next job.
 export function EventLogger({ animalId, animalLabel, types, males, today }: Props) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState<EventTypeValue | null>(null);
   const [date, setDate] = useState(today);
   const [sireId, setSireId] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function choose(type: EventTypeValue) {
@@ -37,7 +39,6 @@ export function EventLogger({ animalId, animalLabel, types, males, today }: Prop
     setDate(today);
     setSireId("");
     setError(null);
-    setSaved(null);
   }
 
   function save() {
@@ -52,7 +53,7 @@ export function EventLogger({ animalId, animalLabel, types, males, today }: Prop
       });
       if (result.ok) {
         setOpen(null);
-        setSaved(`Saved: ${EVENT_LABELS[type]}.`);
+        router.replace(`${pathname}?saved=${result.eventId}`);
         // A crossing is the moment to offer phone reminders (src/components/push/PushPrompt.tsx).
         if (type === "SERVED") window.dispatchEvent(new Event(CROSSING_SAVED_EVENT));
       } else {
@@ -63,20 +64,12 @@ export function EventLogger({ animalId, animalLabel, types, males, today }: Prop
 
   if (!open) {
     return (
-      <div>
-        <div className="grid grid-cols-2 gap-3">
-          {types.map((t) => (
-            <button key={t} type="button" onClick={() => choose(t)} className={choiceButton}>
-              {EVENT_LABELS[t]}
-            </button>
-          ))}
-        </div>
-        {saved && (
-          <p role="status" className="mt-3 flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-lg font-bold text-brand-800">
-            <CheckIcon className="h-5 w-5 shrink-0" />
-            {saved}
-          </p>
-        )}
+      <div className="grid grid-cols-2 gap-3">
+        {types.map((t) => (
+          <button key={t} type="button" onClick={() => choose(t)} className={choiceButton}>
+            {EVENT_LABELS[t]}
+          </button>
+        ))}
       </div>
     );
   }

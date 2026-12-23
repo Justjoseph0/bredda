@@ -1,17 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AnimalAvatar } from "@/components/AnimalIcon";
 import { AppShell } from "@/components/AppNav";
 import { PushPrompt } from "@/components/push/PushPrompt";
 import { DeleteEventButton } from "@/components/DeleteEventButton";
+import { DoneButton } from "@/components/DoneButton";
 import { NextStep } from "@/components/EmptyState";
-import { AnimalSkeleton, BackToAnimals } from "@/components/PageLoading";
-import { CalendarIcon, PencilIcon } from "@/components/Icons";
+import { AnimalLoading, BackToAnimals } from "@/components/PageLoading";
+import { CalendarIcon, ChevronRight, ClockIcon, PencilIcon } from "@/components/Icons";
 import { EventLogger } from "@/components/EventLogger";
 import { LinkSpinner } from "@/components/LinkPending";
 import { ReminderItem } from "@/components/ReminderItem";
-import { StatusPanel } from "@/components/StatusBadge";
+import { CrossQuestion } from "@/components/animal/CrossQuestion";
+import { SavedNote } from "@/components/animal/SavedNote";
+import { Timeline } from "@/components/animal/Timeline";
+import { EarTag } from "@/components/landing/EarTag";
 import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
@@ -26,10 +29,15 @@ import {
 import {
   EVENT_LABELS,
   EVENT_TYPES,
+  GESTATION_DAYS,
+  STATUS_LABELS,
+  addDays,
   computeStatus,
+  daysBetween,
   formatDate,
   relativeDays,
   sortNewestFirst,
+  type BreedingStatus,
 } from "@/lib/breeding";
 import {
   RED_AFTER_DAYS_LATE,
@@ -45,27 +53,69 @@ import {
 
 export const metadata = { title: "Animal · Bredda" };
 
-export default function AnimalPage({ params }: PageProps<"/animals/[id]">) {
+/** "Saved … Undo" shows only this long after the event was saved. */
+const UNDO_MINUTES = 30;
+
+function savedRecently(createdAt: Date): boolean {
+  return Date.now() - createdAt.getTime() < UNDO_MINUTES * 60_000;
+}
+
+export default function AnimalPage({ params, searchParams }: PageProps<"/animals/[id]">) {
   return (
     <AppShell current="/animals">
       <main>
-        <BackToAnimals>
-          <LinkSpinner />
-        </BackToAnimals>
-        <Suspense fallback={<AnimalSkeleton />}>
-          <AnimalDetails params={params} />
+        <Suspense fallback={<AnimalLoading />}>
+          <AnimalDetails params={params} searchParams={searchParams} />
         </Suspense>
-        {/* Offers phone reminders after a crossing is saved here. */}
+        {/* Offers phone reminders after a crossing is saved here, never when the page opens. */}
         <PushPrompt />
       </main>
     </AppShell>
   );
 }
 
-async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }) {
-  const [{ id }, user] = await Promise.all([params, requireUser()]);
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/** The coloured card for where she is now. */
+const CARD: Record<Exclude<BreedingStatus, "OPEN">, string> = {
+  SERVED: "bg-sky-800 text-white",
+  PREGNANT: "bg-pregnant text-white",
+  DUE_SOON: "bg-action text-paper",
+};
+
+/** "15 APR", as printed on the landing page's tag. */
+function tagDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })
+    .format(new Date(`${iso}T00:00:00Z`))
+    .toUpperCase();
+}
+
+/** "In 21 days · 13 Jan", "Tomorrow · 24 Dec", "Due today", "2 days late". */
+function whenText(today: string, at: string): string {
+  const d = daysBetween(today, at);
+  if (d <= 0) return lateness(today, at).text;
+  return `${d === 1 ? "Tomorrow" : `In ${d} days`} · ${formatDate(at).replace(/ \d{4}$/, "")}`;
+}
+
+/** "102 days to birth", "Birth is today", "Birth was 3 days ago". */
+function daysToBirth(today: string, birth: string): string {
+  const d = daysBetween(today, birth);
+  if (d === 0) return "Birth is today";
+  if (d === 1) return "1 day to birth";
+  if (d > 0) return `${d} days to birth`;
+  return `Birth was ${-d === 1 ? "yesterday" : `${-d} days ago`}`;
+}
+
+async function AnimalDetailsImpl({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: SearchParams;
+}) {
+  const [{ id }, query, user] = await Promise.all([params, searchParams, requireUser()]);
   // The animal (with its events and reminders, in one joined query) and the farmer's males
-  // for the "Served" picker don't depend on each other, so load them together.
+  // for the "Crossed" picker don't depend on each other, so load them together.
   const [animal, allMales] = await Promise.all([
     prisma.animal.findFirst({
       where: { id, userId: user.id },
@@ -86,7 +136,7 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
             OR: [{ status: "PENDING" }, { type: "BIRTH_DUE", status: "DONE", resultEventId: null }],
           },
           orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
-          select: { id: true, type: true, dueDate: true, status: true, resultEventId: true },
+          select: { id: true, type: true, dueDate: true, status: true, resultEventId: true, snoozedUntil: true },
         },
       },
     }),
@@ -103,151 +153,300 @@ async function AnimalDetailsImpl({ params }: { params: Promise<{ id: string }> }
   const isFemale = animal.sex === "FEMALE";
   const events = sortNewestFirst(animal.breedingEvents);
   const status = isFemale ? computeStatus(events, animal.type, today) : null;
-  const jobs = animal.reminders.filter(
-    (r) =>
-      r.status === "PENDING" ||
-      (status !== null &&
-        asksAboutBirth(
-          { type: r.type, status: r.status, dueDate: toIsoDate(r.dueDate), resultEventId: r.resultEventId },
-          status,
-          animal.type,
-          today,
-        )),
-  );
+
+  // Her jobs, soonest first; "Has she given birth?" counts from her expected birth date.
+  const jobs = animal.reminders
+    .filter(
+      (r) =>
+        r.status === "PENDING" ||
+        (status !== null &&
+          asksAboutBirth(
+            { type: r.type, status: r.status, dueDate: toIsoDate(r.dueDate), resultEventId: r.resultEventId },
+            status,
+            animal.type,
+            today,
+          )),
+    )
+    .map((r) => {
+      const due = toIsoDate(r.dueDate);
+      return { ...r, due, at: jobDate(r.type, due, animal.type, today) };
+    })
+    .sort((a, b) => a.at.localeCompare(b.at));
+  type Job = (typeof jobs)[number];
+
   const males = isFemale
     ? allMales.filter((m) => m.type === animal.type).map((m) => ({ id: m.id, label: animalLabel(m) }))
     : [];
 
+  // Just saved on this page: "Saved: Crossed today. Undo", while it is still her latest event.
+  const savedId = typeof query.saved === "string" ? query.saved : null;
+  const saved =
+    savedId && events[0]?.id === savedId && savedRecently(events[0].createdAt)
+      ? events[0]
+      : null;
+
+  // Her expected birth has passed: the one question is "Has she given birth?".
+  const birthJob = status ? jobs.find((j) => isBirthOverdue(j.type, j.due, animal.type, today)) : undefined;
+  const nextJob = jobs.find((j) => j !== birthJob);
+  const mainJob = status && status.status !== "OPEN" ? (birthJob ?? nextJob) : birthJob;
+  const otherJobs = jobs.filter((j) => j !== mainJob);
+
+  const due = !status
+    ? "MALE"
+    : status.dueDate
+      ? tagDate(status.dueDate)
+      : status.status === "OPEN"
+        ? "NOT CROSSED YET"
+        : STATUS_LABELS[status.status].toUpperCase();
+  const spoken = !status
+    ? `${label}, male`
+    : status.dueDate
+      ? `${label}, due ${formatDate(status.dueDate)}`
+      : `${label}, ${status.status === "OPEN" ? "not crossed yet" : STATUS_LABELS[status.status].toLowerCase()}`;
+
+  const jobItem = (j: Job) => (
+    <ReminderItem
+      key={j.id}
+      id={j.id}
+      type={j.type}
+      label={reminderLabel(j.type, j.due, animal.type, today)}
+      birthOverdue={isBirthOverdue(j.type, j.due, animal.type, today)}
+      birthMin={serviceDateFor(j.due, animal.type)}
+      today={today}
+      when={reminderWhen(today, j.at).text}
+      late={lateness(today, j.at).days > RED_AFTER_DAYS_LATE}
+      detail={j.type === "BIRTH_DUE" ? `Birth expected ${formatDate(birthDateFor(j.due, animal.type))}` : undefined}
+      done={false}
+      canComplete={j.due <= today}
+    />
+  );
+
   return (
-    <div className="space-y-9">
-      <header className="flex items-start gap-4">
-        <AnimalAvatar type={animal.type} size="lg" />
-        <div className="min-w-0 flex-1">
-          <h1 className="break-words text-4xl font-extrabold leading-tight tracking-tight">{label}</h1>
-          <p className="mt-1 text-xl font-bold text-ink">
-            {TYPE_LABELS[animal.type].one} · {SEX_LABELS[animal.sex]}
-          </p>
-          <p className="text-lg font-medium text-muted">
-            {animal.tagNumber && <>Tag {animal.tagNumber} · </>}
-            {formatAge(animal.dateOfBirth, animal.dobIsEstimated)} · Born {animal.dobIsEstimated ? "about " : ""}
-            {formatDate(toIsoDate(animal.dateOfBirth))}
-          </p>
+    <div className="space-y-8">
+      <div>
+        <div className="flex items-start justify-between">
+          <BackToAnimals>
+            <LinkSpinner />
+          </BackToAnimals>
           <Link
             href={`/animals/${animal.id}/edit`}
-            className="mt-3 inline-flex h-12 items-center gap-2 rounded-xl border-2 border-brand-800 px-4 text-lg font-bold text-brand-800 active:bg-brand-50"
+            className="-mr-2 inline-flex h-12 items-center gap-1.5 rounded-xl px-3 text-lg font-bold text-brand-800 active:bg-brand-50"
           >
             <PencilIcon className="h-5 w-5" />
-            Edit details
+            Edit
             <LinkSpinner />
           </Link>
         </div>
-      </header>
+        <h1 className="sr-only">{label}</h1>
+        <EarTag
+          id={`tag-${animal.id}`}
+          name={(animal.name ?? "").toUpperCase()}
+          number={(animal.tagNumber ?? "").toUpperCase()}
+          due={due}
+          dueLabel={status?.dueDate ? "DUE" : null}
+          label={`${isFemale ? "Her" : "His"} ear tag: ${spoken}`}
+          // The narrow top of the tag sits between Back and Edit.
+          className="mx-auto -mt-11 w-24"
+        />
+
+        <div className="mt-3 space-y-3">
+          {saved && (
+            <SavedNote
+              eventId={saved.id}
+              text={`${EVENT_LABELS[saved.type]} ${relativeDays(today, toIsoDate(saved.date))
+                .replace(/^(\d+) days ago$/, `on ${formatDate(toIsoDate(saved.date))}`)}`}
+            />
+          )}
+
+          {status && birthJob && <BirthQuestion job={birthJob} birth={status.dueDate!} animalType={animal.type} today={today} />}
+
+          {status && !birthJob && status.status === "OPEN" && (
+            <CrossQuestion
+              animalId={animal.id}
+              males={males}
+              today={today}
+              heatToday={events[0]?.type === "IN_HEAT" && toIsoDate(events[0].date) === today}
+            />
+          )}
+
+          {status && !birthJob && status.status !== "OPEN" && (
+            <section aria-label="Her next job" className={`rounded-3xl p-4 ${CARD[status.status]}`}>
+              <p className="text-base font-extrabold uppercase tracking-wide opacity-90">
+                {STATUS_LABELS[status.status]} · Next job
+              </p>
+              {nextJob ? (
+                <>
+                  <h2 className="text-[1.65rem] font-extrabold leading-tight tracking-tight">
+                    {reminderLabel(nextJob.type, nextJob.due, animal.type, today)}
+                  </h2>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-lg font-bold">
+                    <ClockIcon className="h-5 w-5 shrink-0" />
+                    {whenText(today, nextJob.at)}
+                  </p>
+                  {nextJob.due <= today && (
+                    <div className="mt-3">
+                      <DoneButton
+                        id={nextJob.id}
+                        type={nextJob.type}
+                        done={false}
+                        today={today}
+                        birthMin={serviceDateFor(nextJob.due, animal.type)}
+                        variant="hero"
+                      />
+                    </div>
+                  )}
+                </>
+              ) : (
+                <h2 className="text-[1.65rem] font-extrabold leading-tight tracking-tight">Nothing to do now</h2>
+              )}
+
+              {status.dueDate && (
+                <div className="mt-4 border-t-2 border-white/25 pt-3">
+                  <p className="text-2xl font-extrabold">{daysToBirth(today, status.dueDate)}</p>
+                  <Timeline
+                    crossed={addDays(status.dueDate, -GESTATION_DAYS[animal.type])}
+                    birth={status.dueDate}
+                    today={today}
+                  />
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
 
       {isFemale && status ? (
         <>
-          <StatusPanel status={status.status} dueDate={status.dueDate} today={today} animalType={animal.type}>
-            {status.status === "OPEN" && (
-              <>
-                <p className="mt-2 text-lg font-medium text-muted">
-                  {events.length === 0
-                    ? "Nothing recorded yet. When she is on heat or served, record it below and Bredda will remind you what to do next."
-                    : "Not served. When she is on heat or served, record it below."}
-                </p>
-                <a
-                  href="#what-happened"
-                  className="mt-4 flex h-14 w-full items-center justify-center rounded-2xl bg-action px-5 text-lg font-extrabold text-paper active:bg-action-press"
-                >
-                  Record what happened
-                </a>
-              </>
-            )}
-          </StatusPanel>
+          {otherJobs.length > 0 && (
+            <section>
+              <h2 className="mb-1 text-2xl font-extrabold tracking-tight">
+                {status.status === "OPEN" ? "Her jobs" : "Later jobs"}
+              </h2>
+              <ul className="divide-y-2 divide-line border-y-2 border-line">{otherJobs.map(jobItem)}</ul>
+            </section>
+          )}
 
-          <section>
-            <h2 className="mb-2 text-2xl font-extrabold tracking-tight">Her jobs</h2>
-            {jobs.length === 0 ? (
-              <p className="border-y-2 border-line py-4 text-lg font-medium text-muted">No jobs for her right now.</p>
-            ) : (
-              <ul className="divide-y-2 divide-line border-y-2 border-line">
-                {jobs.map((r) => {
-                  const due = toIsoDate(r.dueDate);
-                  // Counted from her expected birth date for "Has she given birth?".
-                  const at = jobDate(r.type, due, animal.type, today);
-                  const when = reminderWhen(today, at);
-                  return (
-                    <ReminderItem
-                      key={r.id}
-                      id={r.id}
-                      type={r.type}
-                      label={reminderLabel(r.type, due, animal.type, today)}
-                      birthOverdue={isBirthOverdue(r.type, due, animal.type, today)}
-                      birthMin={serviceDateFor(due, animal.type)}
-                      today={today}
-                      when={when.text}
-                      late={lateness(today, at).days > RED_AFTER_DAYS_LATE}
-                      detail={
-                        r.type === "BIRTH_DUE" ? `Birth expected ${formatDate(birthDateFor(due, animal.type))}` : undefined
-                      }
-                      done={false}
-                      canComplete={due <= today}
-                    />
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-
-          <section id="what-happened" className="scroll-mt-6">
-            <h2 className="mb-3 text-2xl font-extrabold tracking-tight">What happened?</h2>
-            <EventLogger
-              animalId={animal.id}
-              animalLabel={label}
-              types={EVENT_TYPES}
-              males={males}
-              today={today}
-            />
-          </section>
-
-          <section>
-            <h2 className="mb-2 text-2xl font-extrabold tracking-tight">History</h2>
-            {events.length === 0 ? (
-              <p className="border-y-2 border-line py-4 text-lg font-medium text-muted">Nothing recorded yet.</p>
-            ) : (
-              <ol className="divide-y-2 divide-line border-y-2 border-line">
-                {events.map((e, i) => {
-                  const iso = toIsoDate(e.date);
-                  return (
-                    <li key={e.id} className="flex flex-wrap items-start justify-between gap-x-3 py-4">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xl font-extrabold">{EVENT_LABELS[e.type]}</p>
-                        <p className="text-lg font-medium text-muted">
-                          {formatDate(iso)} · {relativeDays(today, iso)}
-                          {i === 0 && <span className="font-extrabold text-ink"> · Latest</span>}
-                        </p>
-                        {e.sire && <p className="text-lg font-medium text-muted">Male: {animalLabel(e.sire)}</p>}
-                      </div>
-                      <DeleteEventButton eventId={e.id} />
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </section>
+          <details id="something-else" className="group rounded-2xl border-2 border-line bg-white">
+            <summary className="flex h-14 cursor-pointer list-none items-center justify-between gap-2 px-4 text-lg font-extrabold [&::-webkit-details-marker]:hidden">
+              <span className="whitespace-nowrap">Something else happened</span>
+              <ChevronRight className="h-6 w-6 shrink-0 transition-transform group-open:rotate-90" />
+            </summary>
+            <div className="px-4 pb-4">
+              <EventLogger
+                animalId={animal.id}
+                animalLabel={label}
+                // Crossing is the question at the top while she is not crossed.
+                types={status.status === "OPEN" && !birthJob ? EVENT_TYPES.filter((t) => t !== "SERVED") : EVENT_TYPES}
+                males={males}
+                today={today}
+              />
+            </div>
+          </details>
         </>
       ) : (
         <NextStep
           tone="quiet"
           icon={<CalendarIcon className="h-6 w-6" />}
           title="Breeding records are on females"
-          text="When you record “Served” on one of your females, you can pick this male."
+          text="When you add the day you crossed one of your females, you can pick this male."
           href="/animals"
           button="Go to my females"
         />
+      )}
+
+      <section>
+        <h2 className="mb-2 text-2xl font-extrabold tracking-tight">About {isFemale ? "her" : "him"}</h2>
+        <dl className="divide-y-2 divide-line border-y-2 border-line text-lg">
+          {[
+            ["Kind", `${TYPE_LABELS[animal.type].one} · ${SEX_LABELS[animal.sex]}`],
+            ...(animal.name ? [["Name", animal.name]] : []),
+            ...(animal.tagNumber ? [["Tag", animal.tagNumber]] : []),
+            ["Age", formatAge(animal.dateOfBirth, animal.dobIsEstimated)],
+            ["Born", `${animal.dobIsEstimated ? "About " : ""}${formatDate(toIsoDate(animal.dateOfBirth))}`],
+          ].map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-4 py-2.5">
+              <dt className="font-medium text-muted">{k}</dt>
+              <dd className="min-w-0 break-words text-right font-bold">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      {isFemale && (
+        <section>
+          <h2 className="mb-2 text-2xl font-extrabold tracking-tight">History</h2>
+          {events.length === 0 ? (
+            <p className="border-y-2 border-line py-4 text-lg font-medium text-muted">Nothing recorded yet.</p>
+          ) : (
+            <ol className="divide-y-2 divide-line border-y-2 border-line">
+              {events.map((e, i) => {
+                const iso = toIsoDate(e.date);
+                return (
+                  <li key={e.id} className="flex flex-wrap items-start justify-between gap-x-3 py-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xl font-extrabold">{EVENT_LABELS[e.type]}</p>
+                      <p className="text-lg font-medium text-muted">
+                        {formatDate(iso)} · {relativeDays(today, iso)}
+                        {i === 0 && <span className="font-extrabold text-ink"> · Latest</span>}
+                      </p>
+                      {e.sire && <p className="text-lg font-medium text-muted">Male: {animalLabel(e.sire)}</p>}
+                    </div>
+                    <DeleteEventButton eventId={e.id} />
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
       )}
     </div>
   );
 }
 
-function AnimalDetails(props: { params: Promise<{ id: string }> }) {
+/** Her expected birth has passed: "Has she given birth?" Yes (and the day) or Not yet. */
+function BirthQuestion({
+  job,
+  birth,
+  animalType,
+  today,
+}: {
+  job: { id: string; type: "HEAT_CHECK" | "PREGNANCY_CHECK" | "BIRTH_DUE"; due: string; snoozedUntil: Date | null };
+  birth: string;
+  animalType: Parameters<typeof serviceDateFor>[1];
+  today: string;
+}) {
+  const snoozed = job.snoozedUntil !== null && toIsoDate(job.snoozedUntil) > today;
+  return (
+    <section aria-label="Has she given birth?" className="rounded-3xl bg-red-800 p-4 text-white">
+      <p className="text-base font-extrabold uppercase tracking-wide opacity-90">
+        Due {formatDate(birth).replace(/ \d{4}$/, "")} · {relativeDays(today, birth)}
+      </p>
+      {snoozed ? (
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-2xl font-extrabold">Has she given birth?</h2>
+            <p className="text-lg font-bold">You said not yet. Bredda asks again tomorrow.</p>
+          </div>
+          <DoneButton id={job.id} type={job.type} done variant="hero" />
+        </div>
+      ) : (
+        <div className="mt-1">
+          <DoneButton
+            id={job.id}
+            type={job.type}
+            done={false}
+            birthOverdue
+            today={today}
+            birthMin={serviceDateFor(job.due, animalType)}
+            variant="hero"
+            askNow
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AnimalDetails(props: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   return measure("page /animals/[id]", () => AnimalDetailsImpl(props), { page: true });
 }

@@ -13,7 +13,7 @@ export type EventTypeValue = (typeof EVENT_TYPES)[number];
 
 export const EVENT_LABELS: Record<EventTypeValue, string> = {
   IN_HEAT: "In heat",
-  SERVED: "Served",
+  SERVED: "Crossed",
   PREGNANCY_CONFIRMED: "Pregnancy confirmed",
   NOT_PREGNANT: "Not pregnant",
   GAVE_BIRTH: "Gave birth",
@@ -33,8 +33,9 @@ export const DUE_SOON_DAYS = 7;
 export type BreedingStatus = "OPEN" | "SERVED" | "PREGNANT" | "DUE_SOON";
 
 export const STATUS_LABELS: Record<BreedingStatus, string> = {
-  OPEN: "Open",
-  SERVED: "Served",
+  // Farmers never see "Open": she is simply not crossed yet.
+  OPEN: "Not crossed",
+  SERVED: "Crossed",
   PREGNANT: "Pregnant",
   DUE_SOON: "Due soon",
 };

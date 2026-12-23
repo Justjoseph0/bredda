@@ -102,14 +102,17 @@ async function createAnimalImpl(
   const parsed = parseAnimal(values);
   if (typeof parsed === "string") return { error: parsed, values };
 
+  let id: string;
   try {
-    await prisma.animal.create({ data: { ...parsed, userId: user.id } });
+    ({ id } = await prisma.animal.create({ data: { ...parsed, userId: user.id }, select: { id: true } }));
   } catch (e) {
     if (isDuplicateTag(e)) return { error: DUPLICATE_TAG, values };
     throw e;
   }
   revalidatePath("/animals");
-  redirect("/animals");
+  // A new female opens on her own page, where the first thing she asks is
+  // "When did you cross her?". Males go back to the list.
+  redirect(parsed.sex === "FEMALE" ? `/animals/${id}` : "/animals");
 }
 
 async function updateAnimalImpl(

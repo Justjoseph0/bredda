@@ -42,6 +42,8 @@ function jobLine(label: string, when: string): string {
 function statusLine(status: StatusResult | null): string {
   if (!status) return "Male · no jobs";
   if (status.dueDate) return `${STATUS_LABELS[status.status]}, due ${formatDate(status.dueDate)}`;
+  // Not crossed: her page asks "When did you cross her?".
+  if (status.status === "OPEN") return "Add the day you crossed her";
   return `${STATUS_LABELS[status.status]} · no jobs`;
 }
 
@@ -122,7 +124,8 @@ async function AnimalListImpl() {
 
   return (
     <div className="space-y-7">
-      {/* After the first animal is saved, the farmer lands here: offer to put Bredda on the phone. */}
+      {/* Offers to put Bredda on the phone (after a male is added, or on the next visit after a
+          female: a new female opens on her own page instead). */}
       <InstallPrompt />
       {ANIMAL_TYPES.map((type) => {
         // Animals with late jobs first, the latest at the top; then by name.

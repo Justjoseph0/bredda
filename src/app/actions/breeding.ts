@@ -16,6 +16,8 @@ export type LogEventInput = {
 };
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
+/** A saved event also tells the page its id, so the page can offer Undo. */
+export type LogResult = { ok: true; eventId: string } | { ok: false; error: string };
 
 function refresh(animalId: string) {
   revalidatePath("/today");
@@ -23,7 +25,7 @@ function refresh(animalId: string) {
   revalidatePath(`/animals/${animalId}`);
 }
 
-async function logBreedingEventImpl(input: LogEventInput): Promise<ActionResult> {
+async function logBreedingEventImpl(input: LogEventInput): Promise<LogResult> {
   const user = await requireUser();
 
   if (!EVENT_TYPES.includes(input.type as EventTypeValue)) {
@@ -37,7 +39,7 @@ async function logBreedingEventImpl(input: LogEventInput): Promise<ActionResult>
   const date = new Date(`${input.date}T00:00:00Z`);
 
   // One transaction: lock and check the animal, add the event, bring reminders up to date.
-  const result = await prisma.$transaction(async (tx): Promise<ActionResult> => {
+  const result = await prisma.$transaction(async (tx): Promise<LogResult> => {
     const animal = await lockAnimal(tx, input.animalId, user.id);
     if (!animal) return { ok: false, error: "This animal was not found. It may have been deleted." };
     if (animal.sex !== "FEMALE") {
@@ -50,7 +52,7 @@ async function logBreedingEventImpl(input: LogEventInput): Promise<ActionResult>
 
     let sireId: string | null = null;
     if (input.sireId) {
-      if (type !== "SERVED") return { ok: false, error: "A male can only be picked for “Served”." };
+      if (type !== "SERVED") return { ok: false, error: "A male can only be picked for “Crossed”." };
       const sire = await tx.animal.findFirst({
         where: { id: input.sireId, userId: user.id, sex: "MALE", type: animal.type },
         select: { id: true },
@@ -59,12 +61,12 @@ async function logBreedingEventImpl(input: LogEventInput): Promise<ActionResult>
       sireId = sire.id;
     }
 
-    await tx.breedingEvent.create({
+    const event = await tx.breedingEvent.create({
       data: { animalId: animal.id, type, date, sireId, source: "MANUAL" },
       select: { id: true },
     });
     await syncLockedAnimal(tx, animal);
-    return { ok: true };
+    return { ok: true, eventId: event.id };
   });
 
   if (result.ok) refresh(input.animalId);
@@ -88,7 +90,7 @@ async function deleteBreedingEventImpl(eventId: string): Promise<ActionResult> {
 }
 
 
-export async function logBreedingEvent(input: LogEventInput): Promise<ActionResult> {
+export async function logBreedingEvent(input: LogEventInput): Promise<LogResult> {
   return measure("action logBreedingEvent", () => logBreedingEventImpl(input));
 }
 

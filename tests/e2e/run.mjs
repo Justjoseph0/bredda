@@ -45,6 +45,7 @@ const SUITES = {
   "delete-account": ["sms"],
   // Screenshots only (tests/e2e/.output/shot-*.png): run it by name, it is not in the full run.
   shots: ["sms"],
+  "animal-shots": ["invite"],
   settings: ["sms", "invite"],
   "animals-list": ["invite"],
   "add-animal": ["invite"],
@@ -79,7 +80,7 @@ const args = process.argv.slice(2);
 const skipBuild = args.includes("--skip-build");
 const wanted = args.filter((a) => !a.startsWith("--"));
 for (const w of wanted) if (!SUITES[w]) fail(`Unknown suite "${w}". Suites: ${Object.keys(SUITES).join(", ")}`);
-const chosen = wanted.length ? wanted : Object.keys(SUITES).filter((s) => s !== "shots");
+const chosen = wanted.length ? wanted : Object.keys(SUITES).filter((s) => !s.endsWith("shots"));
 
 function fail(msg) {
   console.error(msg);

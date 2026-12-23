@@ -61,25 +61,13 @@ export function AnimalsLoading() {
   );
 }
 
-/** An animal: picture, name, status panel and her jobs. */
+/** An animal: her ear tag and the card for where she is now. */
 export function AnimalSkeleton() {
   return (
     <Status label="Loading…">
-      <div aria-hidden className="space-y-9">
-        <div className="flex items-start gap-4">
-          <span className="block h-16 w-16 shrink-0 animate-pulse rounded-2xl bg-stone-200" />
-          <span className="flex-1 space-y-3 pt-1">
-            <span className={`${bar} h-9 w-3/5`} />
-            <span className={`${bar} h-5 w-2/5`} />
-            <span className={`${bar} h-5 w-4/5 bg-stone-100`} />
-            <span className="block h-12 w-40 rounded-xl border-2 border-stone-200" />
-          </span>
-        </div>
-        <span className={`${block} h-36`} />
-        <div>
-          <span className={`${bar} mb-3 h-7 w-28`} />
-          <span className={`${block} h-20 rounded-2xl bg-stone-100`} />
-        </div>
+      <div aria-hidden>
+        <span className="-mt-11 mx-auto block h-[7.2rem] w-24 animate-pulse rounded-[2.5rem_2.5rem_1.5rem_1.5rem] bg-stone-200" />
+        <span className={`${block} mt-3 h-64`} />
       </div>
     </Status>
   );
@@ -102,7 +90,10 @@ export function BackToAnimals({ children }: { children?: React.ReactNode }) {
 export function AnimalLoading() {
   return (
     <>
-      <BackToAnimals />
+      <div className="flex items-start justify-between">
+        <BackToAnimals />
+        <span aria-hidden className="mt-3 block h-6 w-16 animate-pulse rounded-full bg-stone-200" />
+      </div>
       <AnimalSkeleton />
     </>
   );

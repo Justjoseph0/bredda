@@ -18,6 +18,8 @@ type Props = {
   birthMin?: string;
   /** "hero": full-width white buttons on a coloured block. "row": small outline button in a list. */
   variant?: "hero" | "row";
+  /** Show the question at once, with no Done button first and no Cancel (her page's main question). */
+  askNow?: boolean;
 };
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -26,9 +28,9 @@ type Result = { ok: true } | { ok: false; error: string };
  * Done / Undo for one reminder. For heat and pregnancy checks, and for a birth that is
  * overdue, Done first asks a question; some answers record the matching event.
  */
-export function DoneButton({ id, type, done, birthOverdue = false, today, birthMin, variant = "row" }: Props) {
+export function DoneButton({ id, type, done, birthOverdue = false, today, birthMin, variant = "row", askNow = false }: Props) {
   const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(askNow);
   const [pickingDate, setPickingDate] = useState(false);
   const [birthDate, setBirthDate] = useState(today ?? "");
   const [chosen, setChosen] = useState<ReminderAnswer | null>(null);
@@ -41,14 +43,14 @@ export function DoneButton({ id, type, done, birthOverdue = false, today, birthM
     startTransition(async () => {
       const result = await call();
       if (result.ok) {
-        setAsking(false);
+        setAsking(askNow);
         setPickingDate(false);
       } else setError(result.error);
     });
   }
 
   function close() {
-    setAsking(false);
+    setAsking(askNow);
     setPickingDate(false);
     setError(null);
   }
@@ -66,7 +68,9 @@ export function DoneButton({ id, type, done, birthOverdue = false, today, birthM
           type="button"
           disabled={pending}
           onClick={() => run(() => undoReminderDone(id))}
-          className="h-12 rounded-xl px-3 text-base font-bold text-muted underline underline-offset-4 active:bg-black/5"
+          className={`h-12 rounded-xl px-3 font-bold underline underline-offset-4 ${
+            hero ? "text-lg text-white active:bg-black/10" : "text-base text-muted active:bg-black/5"
+          }`}
         >
           {pending ? "Undoing…" : "Undo"}
         </button>
@@ -150,7 +154,7 @@ export function DoneButton({ id, type, done, birthOverdue = false, today, birthM
             </button>
           ))}
         </div>
-        {cancel}
+        {!askNow && cancel}
         {errorText}
       </div>
     );

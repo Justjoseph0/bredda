@@ -29,8 +29,10 @@ type Props = {
   name?: string;
   /** Printed small at the top right. */
   number?: string;
-  /** The big line under "DUE", e.g. "15 APR". */
+  /** The big line under "DUE", e.g. "15 APR". Longer text ("NOT CROSSED YET") is printed smaller, on two lines. */
   due?: string;
+  /** The small word over the date. null leaves it out. */
+  dueLabel?: string | null;
   /** Spoken by screen readers. */
   label?: string;
   /** Makes the SVG filter id unique when there is more than one tag on the page. */
@@ -46,6 +48,7 @@ export function EarTag({
   name = "MAMA PIG",
   number = "014",
   due = "15 APR",
+  dueLabel = "DUE",
   label = "A yellow ear tag: Mama Pig, tag 014, due 15 April",
   id = "tag",
   swingOnLoad = true,
@@ -54,6 +57,9 @@ export function EarTag({
   className = "",
 }: Props) {
   const stamp = `${id}-stamp`;
+  // "15 SEPT" is still a date; anything longer is words.
+  const lines = due.length > 7 ? splitLines(due) : null;
+  const top = fitTop(name, number);
   return (
     <div className={className}>
       <div className="-rotate-6">
@@ -94,29 +100,49 @@ export function EarTag({
                 fontFamily="'Arial Narrow', 'sans-serif-condensed', 'Roboto Condensed', Arial, sans-serif"
                 fontWeight="700"
               >
-                <text x="46" y="170" fontSize="23" letterSpacing="1.5" rotate={tilt(name, 2)}>
-                  {name}
+                <text x="46" y="170" fontSize="23" letterSpacing="1.5" rotate={tilt(top, 2)}>
+                  {top}
                 </text>
                 <text x="254" y="171" fontSize="23" letterSpacing="1.5" textAnchor="end" rotate={tilt(number, 5)}>
                   {number}
                 </text>
-                <text x="150" y="226" fontSize="27" letterSpacing="4" textAnchor="middle" rotate={tilt("DUE", 7)}>
-                  DUE
-                </text>
-                <text
-                  key={fadeDue ? due : undefined}
-                  className={fadeDue ? "animate-[tag-date-in_200ms_ease-out]" : undefined}
-                  x="150"
-                  y="312"
-                  fontSize="88"
-                  textAnchor="middle"
-                  // "15 APR" fills the tag; "1 APR" is a little narrower rather than stretched.
-                  textLength={Math.round((232 * Math.min(due.length, 6)) / 6)}
-                  lengthAdjust="spacingAndGlyphs"
-                  rotate={tilt(due)}
-                >
-                  {due}
-                </text>
+                {dueLabel && (
+                  <text x="150" y="226" fontSize="27" letterSpacing="4" textAnchor="middle" rotate={tilt(dueLabel, 7)}>
+                    {dueLabel}
+                  </text>
+                )}
+                {lines ? (
+                  lines.map((line, i) => (
+                    <text
+                      key={i}
+                      x="150"
+                      // Two lines sit in the space of the big date; one line sits in the middle of it.
+                      y={(lines.length === 1 ? 290 : 262) + i * 58}
+                      fontSize="54"
+                      textAnchor="middle"
+                      textLength={Math.min(232, line.length * 24)}
+                      lengthAdjust="spacingAndGlyphs"
+                      rotate={tilt(line, i * 3)}
+                    >
+                      {line}
+                    </text>
+                  ))
+                ) : (
+                  <text
+                    key={fadeDue ? due : undefined}
+                    className={fadeDue ? "animate-[tag-date-in_200ms_ease-out]" : undefined}
+                    x="150"
+                    y="312"
+                    fontSize="88"
+                    textAnchor="middle"
+                    // "15 APR" fills the tag; "1 APR" is a little narrower rather than stretched.
+                    textLength={Math.round((232 * Math.min(due.length, 6)) / 6)}
+                    lengthAdjust="spacingAndGlyphs"
+                    rotate={tilt(due)}
+                  >
+                    {due}
+                  </text>
+                )}
               </g>
             </svg>
           </TagNudge>
@@ -124,4 +150,22 @@ export function EarTag({
       </div>
     </div>
   );
+}
+
+/** "NOT CROSSED YET" -> ["NOT CROSSED", "YET"]: words on at most two lines of up to 11 letters. */
+function splitLines(text: string): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(" ")) {
+    const last = lines.length - 1;
+    if (last >= 0 && (lines[last] + " " + word).length <= 11) lines[last] += " " + word;
+    else lines.push(word);
+  }
+  return lines.length > 2 ? [lines[0], lines.slice(1).join(" ")] : lines;
+}
+
+/** The name, cut short with "…" so it never runs into the number on the same line. */
+function fitTop(name: string, number: string): string {
+  // About 12.5 units a letter at this size; 208 units between the two edges, 14 apart.
+  const room = Math.floor((208 - (number ? number.length * 12.5 + 14 : 0)) / 12.5);
+  return name.length <= room ? name : `${name.slice(0, Math.max(1, room - 1))}…`;
 }

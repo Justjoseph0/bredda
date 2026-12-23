@@ -103,7 +103,7 @@ async function answerReminderImpl(
           return { error: "The date cannot be before the animal was born." };
         }
         if (serviceIso && date < serviceIso) {
-          return { error: `The birth cannot be before she was served (${formatDate(serviceIso)}).` };
+          return { error: `The birth cannot be before she was crossed (${formatDate(serviceIso)}).` };
         }
         iso = date;
       }

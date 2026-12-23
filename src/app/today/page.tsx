@@ -184,10 +184,10 @@ async function TodayListImpl() {
           text={
             upcoming.length > 0
               ? "Your next job is below."
-              : "When a female is on heat or served, record it on her page. Bredda will remind you what to do next."
+              : "When you cross a female, add the day on her page. Bredda will remind you what to do next."
           }
           href="/animals"
-          button={upcoming.length > 0 ? "See my animals" : "Record heat or service"}
+          button={upcoming.length > 0 ? "See my animals" : "Add a crossing"}
         />
       )}
 
