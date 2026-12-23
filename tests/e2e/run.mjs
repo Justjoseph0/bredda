@@ -38,7 +38,7 @@ const SUITES = {
   answers: ["invite"],
   births: ["invite"],
   install: ["invite"],
-  landing: ["invite"],
+  landing: ["sms", "invite", "closed"],
   push: ["invite"],
   nav: ["invite"],
   "cron-sms": ["sms", "invite"],

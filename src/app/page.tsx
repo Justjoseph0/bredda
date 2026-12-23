@@ -7,7 +7,7 @@ import { EarTag } from "@/components/landing/EarTag";
 import { SowPhoto } from "@/components/landing/SowPhoto";
 import { LogoMark } from "@/components/Logo";
 import { todayInNigeria } from "@/lib/animals";
-import { supportWhatsAppLink } from "@/lib/verification";
+import { signupMode, supportWhatsAppLink } from "@/lib/verification";
 import todayScreen from "../../public/landing/today-screen.png";
 
 // Logged-in visitors are sent straight to /today by proxy.ts.
@@ -76,12 +76,16 @@ const rule = "border-t border-paper/20";
 
 async function BelowTheFold() {
   await connection();
-  const whatsapp = supportWhatsAppLink("Hello, I would like an invite code for Bredda.");
+  // Follows the real sign-up mode, so the page never asks for an invite code once SMS codes are on.
+  const mode = signupMode();
+  const whatsapp = supportWhatsAppLink(
+    mode === "invite" ? "Hello, I would like an invite code for Bredda." : "Hello, I need help signing up for Bredda.",
+  );
   return (
     <>
       <section id="due-date" aria-label="Due date calculator" className={rule}>
         <div className="mx-auto flex min-h-svh max-w-6xl flex-col justify-center px-5 py-12 md:px-10 md:py-6">
-          <DueCalculator today={todayInNigeria()} />
+          <DueCalculator today={todayInNigeria()} needsInvite={mode === "invite"} />
         </div>
       </section>
 
@@ -116,18 +120,33 @@ async function BelowTheFold() {
             </p>
           </div>
           <div className="max-w-sm md:text-right">
-            <p className="leading-snug text-paper-muted">
-              Signing up needs an invite code.
-              {whatsapp && (
-                <>
-                  {" "}
-                  <a href={whatsapp} className={`font-bold text-paper ${footerLink}`}>
-                    Ask us for one on WhatsApp
-                  </a>
-                  .
-                </>
-              )}
-            </p>
+            {mode === "invite" ? (
+              <p className="leading-snug text-paper-muted">
+                Signing up needs an invite code.
+                {whatsapp && (
+                  <>
+                    {" "}
+                    <a href={whatsapp} className={`font-bold text-paper ${footerLink}`}>
+                      Ask us for one on WhatsApp
+                    </a>
+                    .
+                  </>
+                )}
+              </p>
+            ) : (
+              <p className="leading-snug text-paper-muted">
+                {mode === "sms" && "We send a code to your phone."}
+                {mode === "closed" && "Sign-up is closed for now."}
+                {whatsapp && (
+                  <span className="mt-1 block text-base">
+                    Need help?{" "}
+                    <a href={whatsapp} className={`font-bold text-paper ${footerLink}`}>
+                      WhatsApp us
+                    </a>
+                  </span>
+                )}
+              </p>
+            )}
             <p className="mt-3 flex gap-6 md:justify-end">
               <Link href="/signup" className={`font-bold ${footerLink}`}>
                 Create account

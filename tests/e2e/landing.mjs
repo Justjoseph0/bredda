@@ -4,7 +4,7 @@
 // scroll at any width from 768 to 1280.
 import { chromium, devices } from "playwright";
 import { statSync } from "node:fs";
-import { BASE, WEEK_AHEAD, OUT, TODAY, DESKTOP, addDays, lagosToday, tagDate, weekdayDate, suite } from "./lib.mjs";
+import { BASE, MODE, WEEK_AHEAD, OUT, TODAY, DESKTOP, addDays, lagosToday, tagDate, weekdayDate, suite } from "./lib.mjs";
 
 const { check, done } = suite();
 const S = OUT;
@@ -57,10 +57,8 @@ async function todayAndCalculator() {
   }
   const page = await d.locator("body").innerText();
   check(!/\bsms\b/i.test(page), "no mention of SMS anywhere");
-  check(/invite code/i.test(page), "says signup needs an invite code", (page.match(/[^.\n]*invite code[^.\n]*/gi) || []).join(" / "));
   const img = await d.locator("img[alt^=\"Bredda's Today screen\"]").evaluate((i) => (i.scrollIntoView(), new Promise((r) => (i.complete && i.naturalWidth ? r(i.naturalWidth) : i.addEventListener("load", () => r(i.naturalWidth))))));
   check(img > 0, "Today screenshot loads", `${img}px wide`);
-  check(await d.locator("footer a[href^='https://wa.me/']").count() === 1, "footer: WhatsApp link to ask for a code");
   await d.goto(`${BASE}/`); await d.waitForLoadState("networkidle"); await d.waitForTimeout(2800);
   await d.screenshot({ path: `${S}/rest-desktop-full.png`, fullPage: true });
   check(errors.length === 0, "no console or hydration errors", errors.slice(0, 3));
@@ -433,7 +431,35 @@ async function widths() {
   }
 }
 
-for (const part of [todayAndCalculator, earTag, widths, sowPhoto, calculatorPhoto]) {
+/** The footer follows the server's sign-up mode: invite code, SMS code, or closed. */
+async function footer() {
+  const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await p.goto(`${BASE}/`);
+  const text = (await p.locator("footer").innerText()).replace(/\s+/g, " ");
+  const page = await p.locator("body").innerText();
+  const wa = p.locator("footer a[href^='https://wa.me/']");
+  const waHref = (await wa.count()) === 1 ? decodeURIComponent((await wa.getAttribute("href")) ?? "") : "";
+  // The closed-mode test server has no SUPPORT_WHATSAPP, so no link there.
+  const wantLink = MODE !== "closed";
+  check((await wa.count()) === (wantLink ? 1 : 0), `${MODE}: footer has ${wantLink ? "one WhatsApp link" : "no WhatsApp link (no number set)"}`, await wa.count());
+  check(!/\bsms\b/i.test(page), `${MODE}: no mention of SMS anywhere`);
+  if (MODE === "invite") {
+    check(/Signing up needs an invite code\./.test(text), "invite: says signup needs an invite code", text);
+    check(/Ask us for one on WhatsApp/.test(text) && /invite code/.test(waHref), "invite: WhatsApp link asks for a code", waHref);
+    check(page.includes("(you need an invite code)."), "invite: calculator says you need an invite code");
+  } else {
+    check(!/invite/i.test(page), `${MODE}: no mention of an invite code anywhere`, (page.match(/[^.\n]*invite[^.\n]*/gi) || []).join(" / "));
+    if (wantLink) check(/Need help\? WhatsApp us/.test(text) && /help signing up/.test(waHref), `${MODE}: small "Need help? WhatsApp us" link`, `${text} | ${waHref}`);
+  }
+  if (MODE === "sms") check(text.includes("We send a code to your phone."), "sms: says we send a code to your phone", text);
+  if (MODE === "closed") check(text.includes("Sign-up is closed for now.") && !text.includes("We send a code"), "closed: says sign-up is closed", text);
+  await p.locator("footer").screenshot({ path: `${S}/footer-${MODE}.png` });
+  await p.context().close();
+}
+
+// The full landing checks run in invite mode; the other modes only change the footer.
+const parts = MODE === "invite" ? [todayAndCalculator, footer, earTag, widths, sowPhoto, calculatorPhoto] : [footer];
+for (const part of parts) {
   console.log(`\n-- ${part.name} --`);
   await part();
 }

@@ -41,7 +41,8 @@ const spokenDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "lo
  * `today` comes from the server for each visit (Nigerian time, the same clock the app uses),
  * so the right date is in the HTML from the first paint and never jumps.
  */
-export function DueCalculator({ today }: { today: string }) {
+/** needsInvite: sign-up asks for an invite code (the server's sign-up mode is "invite"). */
+export function DueCalculator({ today, needsInvite }: { today: string; needsInvite: boolean }) {
   const [animal, setAnimal] = useState<AnimalTypeValue>("PIG");
   const [crossed, setCrossed] = useState(today);
   // The other animals' photos are fetched only once someone uses the calculator.
@@ -156,8 +157,8 @@ export function DueCalculator({ today }: { today: string }) {
             className="rounded-sm font-bold text-paper underline decoration-paper/50 decoration-2 underline-offset-4 transition-colors hover:decoration-paper active:text-paper/70 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paper!"
           >
             Create account
-          </Link>{" "}
-          (you need an invite code).
+          </Link>
+          {needsInvite ? " (you need an invite code)." : "."}
         </p>
       </div>
 
