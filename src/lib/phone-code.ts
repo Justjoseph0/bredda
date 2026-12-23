@@ -123,6 +123,8 @@ export async function sendPhoneCode(input: {
     );
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
+    // Only which limit stopped someone, never the number or IP: to see if real farmers are blocked.
+    if (e.kind === "network" || e.kind === "app") console.warn(`[code-limit] ${e.kind}`);
     if (e.kind === "day") return { ok: false, noMore: true, ...noMoreCodesMessage() };
     if (e.kind === "wait" && e.resumeId) {
       // The same phone asked again (refreshed, or went back): its code is still the one to type.

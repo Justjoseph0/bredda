@@ -274,6 +274,16 @@ await resetAppCount();
   await db.query(`UPDATE "RateLimit" SET count = 0 WHERE key='code-day:all'`);
 }
 
+// ---- 8. Who was stopped by the network or app limit is logged, with no number or IP ----
+{
+  const { readFileSync } = await import("node:fs");
+  const log = process.env.E2E_SERVER_LOG ? readFileSync(process.env.E2E_SERVER_LOG, "utf8") : "";
+  const lines = log.split("\n").filter((l) => l.includes("[code-limit]"));
+  check(lines.some((l) => /\[code-limit\] network\s*$/.test(l)), "network limit logged as \"[code-limit] network\"", lines.length);
+  check(lines.some((l) => /\[code-limit\] app\s*$/.test(l)), "app limit logged as \"[code-limit] app\"", lines.length);
+  check(lines.every((l) => /^\s*\[code-limit\] (network|app)\s*$/.test(l)), "those log lines hold no phone number or IP", lines.find((l) => !/^\s*\[code-limit\] (network|app)\s*$/.test(l)));
+}
+
 async function screenshot(p, name) { await p.screenshot({ path: `${OUT}/${name}.png`, fullPage: true }); }
 
 await vn("/_mode?delay=0", "POST");

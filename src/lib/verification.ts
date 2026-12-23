@@ -25,9 +25,6 @@ export const LIMITS = {
   codesPerPhoneDay: 3,
   // Codes asked from one phone or browser (its cookie) in a day, whatever the numbers.
   codesPerDeviceDay: 4,
-  // Codes asked from one network (IP) in a day. Many farmers on MTN or Airtel share one IP, so
-  // this is looser than per phone; it still stops one person using up the app's daily codes.
-  codesPerIpDay: 10,
   // Sign-up tries (every press of "Create account").
   signupsPerPhoneHour: 5,
   signupsPerIpHour: 30,
@@ -45,6 +42,16 @@ export function resendWait(codesToday: number): number {
 export function codeSmsDailyLimit(): number {
   const n = Number(process.env.CODE_SMS_DAILY_LIMIT);
   return Number.isInteger(n) && n >= 0 && process.env.CODE_SMS_DAILY_LIMIT?.trim() ? n : 30;
+}
+
+/**
+ * Codes asked from one network (IP) in a day (Nigerian time). Many farmers on MTN or Airtel share
+ * one IP, so this is looser than per phone; it still stops one person using up the app's daily
+ * codes. CODE_SMS_IP_DAILY_LIMIT, default 10.
+ */
+export function codeIpDailyLimit(): number {
+  const n = Number(process.env.CODE_SMS_IP_DAILY_LIMIT);
+  return Number.isInteger(n) && n >= 0 && process.env.CODE_SMS_IP_DAILY_LIMIT?.trim() ? n : 10;
 }
 
 /** Termii (the daily reminder SMS only) is ready only when all three settings are there. */
@@ -149,7 +156,7 @@ export async function reserveCode(
   if ((await hit(tx, `code-day:device:${input.requester}`, "day")) > LIMITS.codesPerDeviceDay) {
     throw new Refused("Too many codes asked from this phone today. Please try again tomorrow.", "device");
   }
-  if ((await hit(tx, `code-day:ip:${input.ip}`, "day")) > LIMITS.codesPerIpDay) {
+  if ((await hit(tx, `code-day:ip:${input.ip}`, "day")) > codeIpDailyLimit()) {
     throw new Refused("Too many codes asked from this network today. Please try again tomorrow.", "network");
   }
   if ((await hit(tx, "code-day:all", "day")) > codeSmsDailyLimit()) {

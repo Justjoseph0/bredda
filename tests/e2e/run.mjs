@@ -119,7 +119,7 @@ function appEnv(mode, extra = {}) {
   }
   for (const name of Object.keys(env)) if (/database/i.test(name)) names.add(name);
   for (const name of names) env[name] = DB_URL;
-  for (const name of ["TERMII_API_KEY", "TERMII_BASE_URL", "TERMII_SENDER_ID", "INVITE_CODE", "SUPPORT_WHATSAPP", "CODE_SMS_DAILY_LIMIT", "CRON_SECRET", "PUSH_TEST_ORIGIN"]) delete env[name];
+  for (const name of ["TERMII_API_KEY", "TERMII_BASE_URL", "TERMII_SENDER_ID", "INVITE_CODE", "SUPPORT_WHATSAPP", "CODE_SMS_DAILY_LIMIT", "CODE_SMS_IP_DAILY_LIMIT", "CRON_SECRET", "PUSH_TEST_ORIGIN"]) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VERIFYNOW_")) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VAPID_")) delete env[name];
   return { ...env, ...SHARED, ...(mode ? MODES[mode] : {}), ...extra };
