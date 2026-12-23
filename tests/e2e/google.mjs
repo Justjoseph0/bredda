@@ -28,6 +28,8 @@ const googleUser = async (s) => (await db.query(`SELECT id, phone, "pinHash", "g
 const mode = (q) => fetch(`${GOOGLE}/_mode?${q}`, { method: "POST" });
 const resetGoogleCounts = () => db.query(`DELETE FROM "RateLimit" WHERE key LIKE 'google-%'`);
 const alert = async (p) => ((await p.getByRole("alert").count()) ? (await p.getByRole("alert").first().innerText()).trim() : "");
+/** The message inside Settings → Google (Settings has other alerts, e.g. blocked phone reminders). */
+const gAlert = (p) => p.getByTestId("google-settings").getByRole("alert");
 const hasGoogle = async (p) => (await p.getByTestId("google-option").count()) > 0;
 await resetGoogleCounts();
 
@@ -106,6 +108,95 @@ if (MODE === "sms") {
   const phoneRow = (await db.query(`SELECT "googleSub" FROM "User" WHERE phone=$1`, [e164("611")])).rows[0];
   check(phoneRow && phoneRow.googleSub === null, "Google never joins itself to a phone account", phoneRow);
   check((await googleUser(sub("phone-owner"))).length === 1, "the Google sign-in got its own account");
+
+  // ---- Settings: add Google to a phone account, after the PIN ----
+  {
+    await pp.goto(`${BASE}/settings`);
+    await pp.waitForLoadState("networkidle");
+    const box = pp.getByTestId("google-settings");
+    check((await box.innerText()).includes("Type your PIN to add Google"), "phone account: Settings offers Add Google, behind the PIN");
+    await pp.fill("#google-pin", "1111");
+    await pp.getByRole("button", { name: "Continue with Google" }).click();
+    await gAlert(pp).waitFor();
+    check((await gAlert(pp).innerText()).includes("That PIN is not correct") && pp.url().startsWith(BASE), "wrong PIN: not sent to Google", await gAlert(pp).innerText());
+    await pp.fill("#google-pin", "4826");
+    await pp.getByRole("button", { name: "Continue with Google" }).click();
+    await pp.waitForURL(`${GOOGLE}/**`);
+    await pp.fill("#g-sub", sub("added"));
+    await pp.fill("#g-email", mail("added"));
+    await pp.click("#g-continue");
+    await pp.waitForURL(`${BASE}/settings**`);
+    await pp.waitForLoadState("networkidle");
+    check(pp.url().endsWith("/settings?google=added") && (await pp.getByRole("status").first().innerText()).includes("Google is added"), "right PIN: Google added, says so", pp.url());
+    const row = (await db.query(`SELECT phone, "googleSub", "googleEmail" FROM "User" WHERE phone=$1`, [e164("611")])).rows[0];
+    check(row?.googleSub === sub("added") && row?.googleEmail === mail("added").toLowerCase(), "added to this account, phone kept", row);
+    check((await pp.getByTestId("google-settings").innerText()).includes(mail("added").toLowerCase()), "Settings shows the Google email");
+    await pp.screenshot({ path: `${OUT}/google-settings-added.png`, fullPage: true });
+    const again = await page();
+    await googleSignIn(again, { sub: sub("added"), email: mail("added") });
+    const phoneUserId = (await db.query(`SELECT id FROM "User" WHERE phone=$1`, [e164("611")])).rows[0].id;
+    check(new URL(again.url()).pathname === "/today" && (await googleUser(sub("added")))[0]?.id === phoneUserId, "then Google logs in to the same phone account");
+
+    // Someone else's Google account cannot be added.
+    const other = await page();
+    await signUp(other, phone("612"), "5937");
+    await other.goto(`${BASE}/settings`);
+    await other.fill("#google-pin", "5937");
+    await other.getByRole("button", { name: "Continue with Google" }).click();
+    await other.waitForURL(`${GOOGLE}/**`);
+    await other.fill("#g-sub", sub(1));
+    await other.fill("#g-email", mail(1));
+    await other.click("#g-continue");
+    await other.waitForURL(`${BASE}/settings**`);
+    const otherRow = (await db.query(`SELECT "googleSub" FROM "User" WHERE phone=$1`, [e164("612")])).rows[0];
+    check(other.url().endsWith("/settings?google=taken") && otherRow.googleSub === null && (await googleUser(sub(1))).length === 1, "a Google account already used by another account: refused, nothing moved", other.url());
+    const takenMsg = other.getByRole("alert").filter({ hasText: "already used by another Bredda account" });
+    await takenMsg.waitFor().catch(() => {});
+    check((await takenMsg.count()) === 1, "says that Google account is already used");
+
+    // 5 wrong PINs lock it, here and on the login page.
+    for (let i = 0; i < 5; i++) {
+      await other.fill("#google-pin", "0000");
+      await Promise.all([
+        other.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/settings")),
+        other.getByRole("button", { name: "Continue with Google" }).click(),
+      ]);
+      await other.waitForLoadState("networkidle");
+    }
+    check((await gAlert(other).innerText()).includes("Too many wrong PINs"), "5 wrong PINs in Settings: locked", await gAlert(other).innerText());
+    // Prisma stores UTC without a time zone, so compare in the database.
+    const locked = (await db.query(`SELECT "lockedUntil" > (now() AT TIME ZONE 'UTC') AS v FROM "User" WHERE phone=$1`, [e164("612")])).rows[0].v;
+    check(locked === true, "the same lock as the login page");
+    await db.query(`UPDATE "User" SET "lockedUntil"=NULL, "failedPinAttempts"=0 WHERE phone=$1`, [e164("612")]);
+
+    // Remove Google: PIN again; the phone number and PIN stay.
+    await pp.getByRole("button", { name: "Remove Google" }).click();
+    await pp.fill("#remove-pin", "4826");
+    await pp.getByRole("button", { name: "Remove Google" }).click();
+    await pp.getByText("Google is removed").waitFor();
+    const removed = (await db.query(`SELECT phone, "googleSub" FROM "User" WHERE id=$1`, [phoneUserId])).rows[0];
+    check(removed.googleSub === null && removed.phone === e164("611"), "Remove Google: Google gone, phone and PIN kept", removed);
+  }
+
+  // ---- Settings for a Google-only account, outside Nigeria ----
+  {
+    const ctx = await newContext(b, { timezoneId: "Europe/London" }, { ip: nextIp() });
+    const pl = await ctx.newPage();
+    await googleSignIn(pl, { sub: sub("london"), email: mail("london") });
+    const note = pl.getByTestId("time-zone-note");
+    check((await note.count()) === 1 && (await note.innerText()).includes("Where you are, that is 06:00 and 17:00"), "outside Nigeria: Today says reminders follow Nigerian time", (await note.count()) ? await note.innerText() : "none");
+    await pl.goto(`${BASE}/settings`);
+    await pl.waitForLoadState("networkidle");
+    const text = await pl.getByRole("main").innerText();
+    check(!text.includes("Phone number") && !/Remove Google/.test(text), "Google-only: no phone row, Google cannot be removed");
+    check(text.includes(mail("london").toLowerCase()), "Google-only: Settings shows the Google email");
+    check((await pl.getByTestId("time-zone-note").count()) === 1, "outside Nigeria: the note is in Settings too");
+    await pl.screenshot({ path: `${OUT}/google-settings-only-google.png`, fullPage: true });
+    const lagos = await newContext(b, { timezoneId: "Africa/Lagos" }, { ip: nextIp() });
+    const pn = await lagos.newPage();
+    await googleSignIn(pn, { sub: sub("lagos"), email: mail("lagos") });
+    check((await pn.getByTestId("time-zone-note").count()) === 0, "in Nigeria: no time note");
+  }
 
   // ---- Only emails Google verified; cancel ----
   const pu = await page();

@@ -8,6 +8,7 @@ import { NextStep } from "@/components/EmptyState";
 import { ShowMore } from "@/components/ShowMore";
 import { InstallPrompt } from "@/components/install/InstallPrompt";
 import { PushPrompt } from "@/components/push/PushPrompt";
+import { TimeZoneNote } from "@/components/TimeZoneNote";
 import { CheckIcon, ClockIcon, PlusIcon } from "@/components/Icons";
 import { ChevronOrSpinner } from "@/components/LinkPending";
 import { prisma } from "@/lib/db";
@@ -35,10 +36,13 @@ const UPCOMING_DAYS = 7;
 
 type AnimalRef = { id: string; name: string | null; tagNumber: string | null; type: AnimalTypeValue };
 
-export default function TodayPage() {
+export default function TodayPage({ searchParams }: PageProps<"/today">) {
   return (
     <AppShell current="/today">
       <main>
+        <Suspense fallback={null}>
+          <WelcomeNote searchParams={searchParams} />
+        </Suspense>
         <Suspense fallback={<TodaySkeleton />}>
           <TodayList />
         </Suspense>
@@ -381,4 +385,10 @@ function TaskRow({
 
 function TodayList() {
   return measure("page /today", TodayListImpl, { page: true });
+}
+
+/** Just signed up with Google (maybe outside Nigeria): when reminders come. */
+async function WelcomeNote({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  if ((await searchParams).welcome !== "google") return null;
+  return <TimeZoneNote className="mb-4" />;
 }
