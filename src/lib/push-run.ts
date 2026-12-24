@@ -2,7 +2,7 @@
 // imports only, so a script can run them too. They never read or change anything about SMS.
 import { Prisma, type PrismaClient } from "../generated/prisma/client";
 import { addDays } from "./breeding";
-import { buildPushMessage, type PushSlotValue } from "./push-messages";
+import { buildPushMessage, type PushMessage, type PushSlotValue } from "./push-messages";
 import { pushConfig, sendToPhone } from "./push";
 
 export type PushRunSummary = {
@@ -35,18 +35,64 @@ const jobAnimal = {
   },
 };
 
+/** The message this farmer gets in this slot today (their due, late and coming jobs), or null. */
+export async function farmerMessage(
+  prisma: PrismaClient,
+  userId: string,
+  slot: PushSlotValue,
+  todayIso: string,
+): Promise<PushMessage | null> {
+  const today = new Date(`${todayIso}T00:00:00Z`);
+  const [dueOrLate, comingUp] = await Promise.all([
+    prisma.reminder.findMany({
+      where: {
+        animal: { userId },
+        dueDate: { lte: today },
+        OR: [{ status: "PENDING" }, { type: "BIRTH_DUE", status: "DONE", resultEventId: null }],
+      },
+      orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        type: true,
+        dueDate: true,
+        status: true,
+        snoozedUntil: true,
+        resultEventId: true,
+        animal: jobAnimal,
+      },
+    }),
+    prisma.reminder.findMany({
+      where: {
+        animal: { userId },
+        status: "PENDING",
+        dueDate: { gt: today, lte: new Date(`${addDays(todayIso, 6)}T00:00:00Z`) },
+      },
+      orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
+      select: { id: true, type: true, dueDate: true, animal: jobAnimal },
+    }),
+  ]);
+  return buildPushMessage(slot, todayIso, { dueOrLate, comingUp });
+}
+
 /**
  * Sends this slot's message to every farmer with a phone signed up, at most once per farmer per
  * slot per day: the PushSend row is written first, and a second run finds it and sends nothing.
  * Only phones whose login is still valid get it. One farmer failing never stops the others.
+ *
+ * `onlyUserId`: this one farmer and nobody else (scripts/push-me.ts, to test on one's own phone).
  */
-export async function runPushSlot(prisma: PrismaClient, slot: PushSlotValue, todayIso: string): Promise<PushRunSummary | null> {
+export async function runPushSlot(
+  prisma: PrismaClient,
+  slot: PushSlotValue,
+  todayIso: string,
+  { onlyUserId }: { onlyUserId?: string } = {},
+): Promise<PushRunSummary | null> {
   const found = pushConfig();
   if (!found) return null;
   const config = found;
 
   const phones = await prisma.pushSubscription.findMany({
-    where: { session: { expiresAt: { gt: new Date() } } },
+    where: { session: { expiresAt: { gt: new Date() } }, ...(onlyUserId !== undefined ? { userId: onlyUserId } : {}) },
     select: { id: true, endpoint: true, p256dh: true, auth: true, userId: true },
   });
   const byFarmer = new Map<string, typeof phones>();
@@ -65,36 +111,7 @@ export async function runPushSlot(prisma: PrismaClient, slot: PushSlotValue, tod
 
   async function handleFarmer([userId, farmerPhones]: [string, typeof phones]) {
     try {
-      const [dueOrLate, comingUp] = await Promise.all([
-        prisma.reminder.findMany({
-          where: {
-            animal: { userId },
-            dueDate: { lte: today },
-            OR: [{ status: "PENDING" }, { type: "BIRTH_DUE", status: "DONE", resultEventId: null }],
-          },
-          orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
-          select: {
-            id: true,
-            type: true,
-            dueDate: true,
-            status: true,
-            snoozedUntil: true,
-            resultEventId: true,
-            animal: jobAnimal,
-          },
-        }),
-        prisma.reminder.findMany({
-          where: {
-            animal: { userId },
-            status: "PENDING",
-            dueDate: { gt: today, lte: new Date(`${addDays(todayIso, 6)}T00:00:00Z`) },
-          },
-          orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
-          select: { id: true, type: true, dueDate: true, animal: jobAnimal },
-        }),
-      ]);
-
-      const message = buildPushMessage(slot, todayIso, { dueOrLate, comingUp });
+      const message = await farmerMessage(prisma, userId, slot, todayIso);
       if (!message) {
         summary.nothingToSend++;
         return;

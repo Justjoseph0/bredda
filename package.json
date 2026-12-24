@@ -18,7 +18,11 @@
     "pin:reset": "tsx scripts/reset-pin.ts",
     "pin:reset:live": "tsx scripts/live.ts pin:reset",
     "account:delete": "tsx scripts/delete-account.ts",
-    "account:delete:live": "tsx scripts/live.ts account:delete"
+    "account:delete:live": "tsx scripts/live.ts account:delete",
+    "reminder:check": "tsx scripts/reminder-check.ts",
+    "reminder:check:live": "tsx scripts/live.ts reminder:check",
+    "push:me": "tsx scripts/push-me.ts",
+    "push:me:live": "tsx scripts/live.ts push:me"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
