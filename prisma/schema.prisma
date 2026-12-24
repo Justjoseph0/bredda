@@ -38,6 +38,7 @@ model User {
   pushSends      PushSend[]
   pushDeliveries PushDelivery[]
   googleLogins   GoogleLogin[]
+  farmerDays     FarmerDay[]
 }
 
 model Session {
@@ -476,4 +477,17 @@ model AdminAudit {
   @@index([at])
   @@index([staffEmail, at])
   @@index([action, at])
+}
+
+// One row for each day (Lagos date) a farmer opened Bredda, with the time of their first visit
+// that day. Written by proxy.ts at most once a day per login. Used by the admin Overview for
+// "active" and "came back" numbers; nothing was saved before this table existed.
+model FarmerDay {
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date    DateTime @db.Date
+  firstAt DateTime @default(now())
+
+  @@id([userId, date])
+  @@index([date])
 }

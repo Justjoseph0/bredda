@@ -315,3 +315,15 @@ export async function googleSignIn(page, { sub, email, verified = true, cancel =
   await page.waitForURL((u) => u.origin === new URL(BASE).origin && !u.pathname.startsWith("/api/"));
   await page.waitForLoadState("networkidle");
 }
+
+/** Admin sign-in through the fake Google, the way staff do it (there is no admin login page). */
+export async function adminSignIn(page, { sub, email, verified = true }, path = "/api/admin/google/start") {
+  await page.goto(`${BASE}${path}`);
+  await page.waitForURL(`${GOOGLE}/**`);
+  await page.fill("#g-sub", sub);
+  await page.fill("#g-email", email);
+  await page.selectOption("#g-verified", String(verified));
+  await page.click("#g-continue");
+  await page.waitForURL((u) => u.origin === new URL(BASE).origin && !u.pathname.startsWith("/api/"));
+  await page.waitForLoadState("networkidle");
+}

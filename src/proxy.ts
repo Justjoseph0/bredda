@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminMayOpen } from "@/lib/admin/gate";
 import { ADMIN_COOKIE } from "@/lib/admin/rules";
+import { SEEN_COOKIE, recordFarmerDay, seenValue } from "@/lib/farmer-day";
 import { SESSION_COOKIE, sessionCookieOptions } from "@/lib/session-cookie";
 
 export async function proxy(request: NextRequest) {
@@ -30,6 +31,11 @@ export async function proxy(request: NextRequest) {
   const response = NextResponse.next();
   if (token && request.method === "GET") {
     response.cookies.set(SESSION_COOKIE, token, sessionCookieOptions);
+    // Note that this farmer opened Bredda today, once a day per login (for the admin Overview).
+    const seen = seenValue(token);
+    if (request.cookies.get(SEEN_COOKIE)?.value !== seen && (await recordFarmerDay(token))) {
+      response.cookies.set(SEEN_COOKIE, seen, { ...sessionCookieOptions, maxAge: 2 * 24 * 60 * 60 });
+    }
   }
   return response;
 }

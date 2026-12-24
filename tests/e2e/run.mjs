@@ -58,6 +58,7 @@ const SUITES = {
   nav: ["invite"],
   "cron-sms": ["sms", "invite"],
   admin: ["invite"],
+  "admin-overview": ["invite"],
 };
 const TERMII_ENV = { TERMII_API_KEY: "fake-key", TERMII_BASE_URL: `http://127.0.0.1:${PORTS.termii}`, TERMII_SENDER_ID: "Bredda" };
 // "Continue with Google" through the fake Google, in every mode but termii (which checks that
@@ -110,6 +111,8 @@ const SHARED = {
   CRON_SECRET: "e2e-cron-secret",
   // The admin's owner in the tests (signs in through the fake Google). Never a real address.
   ADMIN_OWNER_EMAILS: "owner@bredda.test",
+  // Left out of the admin numbers: one fake phone and one fake Google email.
+  ADMIN_TEST_ACCOUNTS: "0807 000 0099, Tester@bredda.test",
 };
 
 /** Days from today (in Nigeria) to the next given weekday (0 Sunday … 6 Saturday), 1 to 7. */
@@ -133,7 +136,7 @@ function appEnv(mode, extra = {}) {
   }
   for (const name of Object.keys(env)) if (/database/i.test(name)) names.add(name);
   for (const name of names) env[name] = DB_URL;
-  for (const name of ["TERMII_API_KEY", "TERMII_BASE_URL", "TERMII_SENDER_ID", "INVITE_CODE", "SUPPORT_WHATSAPP", "CODE_SMS_DAILY_LIMIT", "CODE_SMS_IP_DAILY_LIMIT", "CRON_SECRET", "PUSH_TEST_ORIGIN", "ADMIN_OWNER_EMAILS"]) delete env[name];
+  for (const name of ["TERMII_API_KEY", "TERMII_BASE_URL", "TERMII_SENDER_ID", "INVITE_CODE", "SUPPORT_WHATSAPP", "CODE_SMS_DAILY_LIMIT", "CODE_SMS_IP_DAILY_LIMIT", "CRON_SECRET", "PUSH_TEST_ORIGIN", "ADMIN_OWNER_EMAILS", "ADMIN_TEST_ACCOUNTS"]) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VERIFYNOW_")) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VAPID_")) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("GOOGLE_")) delete env[name];

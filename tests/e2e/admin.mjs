@@ -3,7 +3,7 @@
 // layout on a laptop and a phone. Fake staff, fake farmers and the fake Google only.
 import { chromium } from "playwright";
 import { copyFileSync, mkdirSync } from "node:fs";
-import { BASE, GOOGLE, OUT, connectDb, newContext, phone, signUp, suite } from "./lib.mjs";
+import { BASE, GOOGLE, OUT, adminSignIn, connectDb, newContext, phone, signUp, suite } from "./lib.mjs";
 
 const { check, done } = suite();
 const db = await connectDb();
@@ -25,18 +25,6 @@ const sessionsOf = async (email) =>
   Number((await db.query(`SELECT count(*) n FROM "AdminSession" s JOIN "Staff" st ON st.id=s."staffId" WHERE st.email=$1`, [email])).rows[0].n);
 const history = async () => (await db.query(`SELECT "staffEmail", action FROM "AdminAudit" ORDER BY at, id`)).rows.map((r) => `${r.staffEmail}:${r.action}`);
 const googleMode = (q) => fetch(`${GOOGLE}/_mode?${q}`, { method: "POST" });
-
-/** Admin sign-in through the fake Google, the way staff do it (there is no admin login page). */
-async function adminSignIn(page, { sub, email, verified = true }, path = "/api/admin/google/start") {
-  await page.goto(`${BASE}${path}`);
-  await page.waitForURL(`${GOOGLE}/**`);
-  await page.fill("#g-sub", sub);
-  await page.fill("#g-email", email);
-  await page.selectOption("#g-verified", String(verified));
-  await page.click("#g-continue");
-  await page.waitForURL((u) => u.origin === new URL(BASE).origin && !u.pathname.startsWith("/api/"));
-  await page.waitForLoadState("networkidle");
-}
 
 // ---- Nobody else: visitors, farmers, other Google accounts ----
 {
@@ -147,7 +135,17 @@ const filtered = await op.getByRole("list", { name: "History" }).innerText();
 check(filtered.includes(SUPPORT.email) && !filtered.includes(OWNER.email), "filter by person");
 await op.goto(`${BASE}/admin/history`);
 await shot(op, "admin-laptop-history");
+// A very long email (no natural break points) must wrap, not widen the page, on a 360px phone.
+const LONG = "adaeze.okonkwo-farmsupport.team.lagos.northwest@bredda-agricultural-services.test";
+await db.query(
+  `INSERT INTO "AdminAudit" (id, at, "staffEmail", "staffRole", action, "farmerLabel", details) VALUES
+   ('e2e_audit_long', now(), $1, 'SUPPORT', 'signed_in', 'Mama Chinonso Livestock Farm (0803 ••• 4567)', 'A long note to see that wrapping works on a small phone screen')`,
+  [LONG],
+);
 await sp.goto(`${BASE}/admin/history`);
+await sp.getByRole("list", { name: "History" }).getByText(LONG).waitFor();
+const widths = await sp.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+check(widths[0] <= widths[1], "phone History at 360px: a long email wraps, nothing sticks out", widths);
 await shot(sp, "admin-phone-history", true);
 
 const refused = [];
@@ -156,10 +154,6 @@ for (const sql of [`UPDATE "AdminAudit" SET action='x'`, `DELETE FROM "AdminAudi
 }
 check(refused.every((r) => r === "refused"), "History: the database refuses update, delete and truncate", refused);
 
-await op.goto(`${BASE}/admin`);
-await shot(op, "admin-laptop-overview");
-await sp.goto(`${BASE}/admin`);
-await shot(sp, "admin-phone-overview");
 
 // ---- Sign out ----
 await op.getByRole("complementary").getByRole("button", { name: "Sign out" }).click();

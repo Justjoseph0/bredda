@@ -13,9 +13,12 @@ const READY = new Set<string>(["/admin", "/admin/history"]);
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh bg-paper lg:flex">
-      <Suspense fallback={<div className="h-16 bg-brand-950 lg:h-dvh lg:w-64" />}>
-        <Frame />
-      </Suspense>
+      {/* A dark column the full height of the page; the menu inside it stays on screen. */}
+      <div className="contents lg:block lg:w-64 lg:shrink-0 lg:bg-brand-950">
+        <Suspense fallback={<div className="h-16 bg-brand-950 lg:h-dvh lg:w-64" />}>
+          <Frame />
+        </Suspense>
+      </div>
       <div className="min-w-0 flex-1">
         <main className="mx-auto w-full max-w-6xl px-4 py-6 lg:px-10 lg:py-10">{children}</main>
       </div>
