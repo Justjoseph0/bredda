@@ -6,6 +6,7 @@ import { TodaySkeleton } from "@/components/PageLoading";
 import { DoneButton } from "@/components/DoneButton";
 import { NextStep } from "@/components/EmptyState";
 import { ShowMore } from "@/components/ShowMore";
+import { AboutYouCard } from "@/components/AboutYouCard";
 import { InstallPrompt } from "@/components/install/InstallPrompt";
 import { PushPrompt } from "@/components/push/PushPrompt";
 import { TimeZoneNote } from "@/components/TimeZoneNote";
@@ -71,7 +72,7 @@ async function TodayListImpl() {
   // Today's jobs, the next 7 days, the very next reminder (shown only when the next
   // 7 days are empty) and the animal count (for the empty screen) don't depend on
   // each other, so load them together.
-  const [reminders, nextWeek, nextOne, animalCount] = await Promise.all([
+  const [reminders, nextWeek, nextOne, animalCount, about] = await Promise.all([
     prisma.reminder.findMany({
       where: {
         animal: { userId: user.id },
@@ -122,6 +123,11 @@ async function TodayListImpl() {
       select: upcomingSelect,
     }),
     prisma.animal.count({ where: { userId: user.id } }),
+    // "About you" shows from the day after the first animal, until Save or Skip.
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: { profileAskedAt: true, animals: { orderBy: { createdAt: "asc" }, take: 1, select: { createdAt: true } } },
+    }),
   ]);
   const upcoming = nextWeek.length > 0 ? nextWeek : nextOne ? [nextOne] : [];
 
@@ -147,6 +153,9 @@ async function TodayListImpl() {
   ];
   const [first, ...rest] = open;
   const lateCount = open.filter((r) => jobDateOf(r, today) < today).length;
+
+  const firstAnimal = about?.animals[0]?.createdAt;
+  const askAbout = !!about && !about.profileAskedAt && !!firstAnimal && toIsoDate(new Date(firstAnimal.getTime() + 3600_000)) < today;
 
   const dayName = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
@@ -243,6 +252,8 @@ async function TodayListImpl() {
           </ul>
         </section>
       )}
+
+      {askAbout && <AboutYouCard />}
     </div>
   );
 }

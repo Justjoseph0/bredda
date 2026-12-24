@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { FilterToggle } from "@/components/admin/FilterToggle";
 import { PageTitle, Panel, Tag, filterField, seenText, shortDay, smallButton, smallQuietButton } from "@/components/admin/ui";
 import { ANIMAL_TYPES, TYPE_LABELS } from "@/lib/animals";
 import { NOT_ACTIVE_DAYS, PER_PAGE, STATUSES, listFarmers, readFilters, type FarmerFilters } from "@/lib/admin/farmers";
@@ -51,48 +52,53 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/farme
         </p>
       )}
       <Panel>
-        <form method="get" className="grid gap-3 md:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto_auto] xl:items-end">
-          <label className="block md:col-span-2 xl:col-span-1">
-            <span className="mb-1 block text-base font-bold">Search</span>
-            <input type="search" name="q" defaultValue={f.q} placeholder="Name, phone, email or animal" className={filterField} />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-base font-bold">State</span>
-            <select name="state" defaultValue={f.state} className={filterField}>
-              <option value="">Any state</option>
-              {NIGERIAN_STATES.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-              <option>{OUTSIDE_NIGERIA}</option>
-              <option value="none">Not given</option>
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-base font-bold">Animal</span>
-            <select name="type" defaultValue={f.type} className={filterField}>
-              <option value="">Any animal</option>
-              {ANIMAL_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {TYPE_LABELS[t].many}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-base font-bold">Show</span>
-            <select name="status" defaultValue={f.status} className={filterField}>
-              {Object.entries(STATUSES).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className={smallButton}>
-            Find
-          </button>
+        <form method="get" className="grid gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr_auto_auto] lg:items-end">
+          {/* Phone: the search box and Find on one line, filters behind "Filter". */}
+          <div className="flex items-end gap-2 lg:contents">
+            <label className="block min-w-0 flex-1">
+              <span className="mb-1 block text-base font-bold">Search</span>
+              <input type="search" name="q" defaultValue={f.q} placeholder="Name, phone or email" className={filterField} />
+            </label>
+            <button type="submit" className={`${smallButton} lg:order-last`}>
+              Find
+            </button>
+          </div>
+          <FilterToggle active={[f.state, f.type, f.status !== "all" ? f.status : ""].filter(Boolean).length}>
+            <label className="block">
+              <span className="mb-1 block text-base font-bold">State</span>
+              <select name="state" defaultValue={f.state} className={filterField}>
+                <option value="">Any state</option>
+                {NIGERIAN_STATES.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+                <option>{OUTSIDE_NIGERIA}</option>
+                <option value="none">Not given</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-base font-bold">Animal</span>
+              <select name="type" defaultValue={f.type} className={filterField}>
+                <option value="">Any animal</option>
+                {ANIMAL_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {TYPE_LABELS[t].many}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-base font-bold">Show</span>
+              <select name="status" defaultValue={f.status} className={filterField}>
+                {Object.entries(STATUSES).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </FilterToggle>
           {filtered && (
-            <Link href="/admin/farmers" className={smallQuietButton}>
+            <Link href="/admin/farmers" className={`${smallQuietButton} lg:order-last`}>
               Clear
             </Link>
           )}
@@ -130,24 +136,38 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/farme
                 <Link
                   href={`/admin/farmers/${r.id}`}
                   prefetch={false}
-                  className="grid gap-1 px-4 py-4 active:bg-brand-50 lg:grid-cols-[2fr_1fr_0.7fr_1fr_1fr_0.8fr] lg:items-center lg:gap-4 lg:px-6 lg:hover:bg-brand-50/60"
+                  className="block px-4 py-3 active:bg-brand-50 lg:grid lg:grid-cols-[2fr_1fr_0.7fr_1fr_1fr_0.8fr] lg:items-center lg:gap-4 lg:px-6 lg:hover:bg-brand-50/60"
                 >
-                  <span className="min-w-0">
+                  {/* Phone: three short lines. */}
+                  <span className="min-w-0 lg:hidden">
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      <span className={`break-words text-lg font-bold ${r.name ? "text-ink" : "text-muted"}`}>{r.name ?? "No name"}</span>
+                      <span className="break-all text-base text-muted">{r.contact}</span>
+                      <Tags r={r} />
+                    </span>
+                    <span className="block text-base text-ink">
+                      {r.animals} {r.animals === 1 ? "animal" : "animals"}
+                      {seenPhrase(r.lastSeen, list.today, list.counting?.since ?? null)}
+                    </span>
+                    {r.late > 0 && (
+                      <span className="block text-base font-bold text-red-800">
+                        {r.late} late {r.late === 1 ? "job" : "jobs"}
+                      </span>
+                    )}
+                  </span>
+                  {/* Laptop: columns. */}
+                  <span className="hidden min-w-0 lg:block">
                     <span className="flex flex-wrap items-center gap-2">
                       <span className={`break-words text-lg font-bold ${r.name ? "text-ink" : "text-muted"}`}>{r.name ?? "No name"}</span>
-                      {r.blocked && <Tag tone="red">Blocked</Tag>}
-                      {r.locked && <Tag tone="amber">PIN locked</Tag>}
-                      {r.test && <Tag tone="plain">Test</Tag>}
+                      <Tags r={r} />
                     </span>
                     <span className="block break-words text-base text-muted">{r.contact}</span>
                   </span>
-                  <Cell label="State">{r.state ?? <span className="text-muted">Not given</span>}</Cell>
-                  <Cell label="Animals">{r.animals}</Cell>
-                  <Cell label="Joined">{shortDay(r.joined, true)}</Cell>
-                  <Cell label="Last seen">{seenText(r.lastSeen, list.today, list.counting?.since ?? null)}</Cell>
-                  <Cell label="Late jobs">
-                    {r.late ? <span className="font-bold text-red-800">{r.late} late</span> : <span className="text-muted">None</span>}
-                  </Cell>
+                  <Cell>{r.state ?? <span className="text-muted">Not given</span>}</Cell>
+                  <Cell>{r.animals}</Cell>
+                  <Cell>{shortDay(r.joined, true)}</Cell>
+                  <Cell>{seenText(r.lastSeen, list.today, list.counting?.since ?? null)}</Cell>
+                  <Cell>{r.late ? <span className="font-bold text-red-800">{r.late} late</span> : <span className="text-muted">None</span>}</Cell>
                 </Link>
               </li>
             ))}
@@ -160,12 +180,12 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/farme
         <nav aria-label="Pages" className="flex gap-3">
           {f.page > 1 && (
             <Link href={href({ page: f.page - 1 })} className={smallQuietButton}>
-              Newer
+              Back
             </Link>
           )}
           {f.page < list.pages && (
             <Link href={href({ page: f.page + 1 })} className={smallQuietButton}>
-              Older
+              Next
             </Link>
           )}
         </nav>
@@ -175,12 +195,24 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/farme
   );
 }
 
-/** One value: labelled on a phone, a column on a laptop. */
-function Cell({ label, children }: { label: string; children: React.ReactNode }) {
+/** A laptop column. */
+function Cell({ children }: { children: React.ReactNode }) {
+  return <span className="hidden text-lg text-ink lg:block">{children}</span>;
+}
+
+function Tags({ r }: { r: { blocked: boolean; locked: boolean; test: boolean } }) {
   return (
-    <span className="flex gap-2 text-lg text-ink lg:block">
-      <span className="text-base text-muted lg:hidden">{label}:</span>
-      {children}
-    </span>
+    <>
+      {r.blocked && <Tag tone="red">Blocked</Tag>}
+      {r.locked && <Tag tone="amber">PIN locked</Tag>}
+      {r.test && <Tag tone="plain">Test</Tag>}
+    </>
   );
+}
+
+/** " · seen today", " · seen 5 days ago", " · not seen since 25 Oct"; nothing before counting. */
+function seenPhrase(iso: string | null, today: string, since: string | null): string {
+  if (!iso && !since) return "";
+  const text = seenText(iso, today, since);
+  return ` · ${iso ? `seen ${text.charAt(0).toLowerCase()}${text.slice(1)}` : `not seen since ${shortDay(since!)}`}`;
 }

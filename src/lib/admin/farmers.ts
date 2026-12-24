@@ -10,7 +10,7 @@ import { maskEmail, maskPhone } from "./staff";
 
 // The admin's Farmers list and one farmer's page. Never PINs, codes, keys or push addresses.
 
-export const PER_PAGE = 50;
+export const PER_PAGE = 25;
 /** A reason staff type (block, delete): at least this long, at most NOTE_MAX. */
 export const NOTE_MIN = 3;
 export const NOTE_MAX = 300;

@@ -1,7 +1,7 @@
 // Add animal: the five photo buttons (square, small files, chosen one clear without colour, old
 // drawing when a photo fails), saving, and the form's error messages.
 import { chromium } from "playwright";
-import { BASE, DESKTOP, OUT, PIXEL_7, SMALL_PHONE, connectDb, logIn, newContext, phone, signUp, suite, skipAboutYou } from "./lib.mjs";
+import { BASE, DESKTOP, OUT, PIXEL_7, SMALL_PHONE, connectDb, logIn, newContext, phone, signUp, suite } from "./lib.mjs";
 
 const { check, done } = suite();
 const db = await connectDb();
@@ -128,7 +128,6 @@ for (const [name, opts] of [["phone", PIXEL_7], ["360", SMALL_PHONE], ["desktop"
 
   await p.fill("#ageMonths", "6");
   await p.click("button[type=submit]");
-  await skipAboutYou(p);
   // A new female opens on her own page, with "When did you cross her?" first.
   await p.waitForURL(/\/animals\/(?!new)[^/]+$/);
   check(await p.getByRole("heading", { name: "When did you cross her?" }).isVisible(), "saved: her page opens, asking when she was crossed");

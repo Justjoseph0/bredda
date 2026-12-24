@@ -1,5 +1,5 @@
-// Admin part 3: Farmers. The farmer's own "About you" (asked once after the first animal, Skip,
-// Settings), then the admin list (search, filters, masked phones, late jobs in red), a farmer's
+// Admin part 3: Farmers. The farmer's own "About you" (a card on Today from the day after the
+// first animal, Save or Skip, once; and Settings), then the admin list (search, filters, masked phones, late jobs in red), a farmer's
 // page (full phone only there, opening it in the History), and every action: unlock, log out
 // phones, block and unblock (with what it does to logging in and reminders), and delete (owners
 // only, signing in again, typing DELETE; refused on the server for support). Fake farmers only.
@@ -12,7 +12,6 @@ import {
   OUT,
   TODAY,
   VERIFYNOW,
-  addAnimal,
   addDays,
   adminSignIn,
   connectDb,
@@ -61,64 +60,68 @@ const textOf = async (page) => page.locator("main").innerText();
 const ngoziPhone = phone("781");
 const ngoziE164 = e164("781");
 let ngozi;
+/** Adds her first animal through the form; returns the animal's id. */
+async function firstAnimal(p, name, type) {
+  await p.goto(`${BASE}/animals/new`);
+  await p.check(`input[name=type][value=${type}]`, { force: true });
+  await p.check("input[name=sex][value=FEMALE]", { force: true });
+  await p.fill("#name", name);
+  await p.check("input[name=ageMode][value=age]", { force: true });
+  await p.fill("#ageYears", "2");
+  await p.click("button[type=submit]");
+  await p.waitForURL((u) => u.pathname !== "/animals/new");
+  return new URL(p.url()).pathname.split("/").pop();
+}
+/** Moves an animal's saving back a day, as if it was added yesterday. */
+const addedYesterday = (id) => db.query(`UPDATE "Animal" SET "createdAt"="createdAt" - interval '1 day' WHERE id=$1`, [id]);
+const card = (p) => p.getByRole("region", { name: "About you" });
+const openToday = async (p) => {
+  await p.goto(`${BASE}/today`);
+  await p.locator("h1").first().waitFor();
+  await p.waitForLoadState("networkidle");
+};
 {
-  // Skipped: asked once, never again.
+  // Skipped: shown once, never again.
   const ctx = await newContext(b, PHONE, { ip: `10.61.0.${++ip}` });
   const p = await ctx.newPage();
   await signUp(p, phone("782"), "2580");
-  await p.goto(`${BASE}/animals/new`);
-  await p.check("input[name=type][value=PIG]", { force: true });
-  await p.check("input[name=sex][value=FEMALE]", { force: true });
-  await p.fill("#name", "Amara");
-  await p.check("input[name=ageMode][value=age]", { force: true });
-  await p.fill("#ageYears", "2");
-  await p.click("button[type=submit]");
-  await p.waitForURL("**/about-you**");
-  const states = await p.locator("#about-state option").allInnerTexts();
+  const amara = await firstAnimal(p, "Amara", "PIG");
+  const crossQ = await p.getByRole("heading", { name: "When did you cross her?" }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  check(/\/animals\/[^/]+$/.test(p.url()) && crossQ, "after the first animal: straight to her page, \"When did you cross her?\"", p.url());
+  await openToday(p);
+  check((await card(p).count()) === 0, "Today, the same day: no \"About you\"");
+  await addedYesterday(amara);
+  await openToday(p);
+  const states = await card(p).locator("#about-state option").allInnerTexts();
   check(
-    (await p.getByRole("button", { name: "Skip" }).isVisible()) && (await p.getByLabel(/Your name/).isVisible()) && states.includes("Lagos") && states.includes("Outside Nigeria"),
-    "after the first animal: \"About you\" asks name and state, with Skip; states include Outside Nigeria",
+    (await card(p).getByRole("button", { name: "Skip" }).isVisible()) && (await card(p).getByRole("button", { name: "Save" }).isVisible()) && states.includes("Lagos") && states.includes("Outside Nigeria"),
+    "Today, from the next day: a small \"About you\" card with name, state, Save and Skip; states include Outside Nigeria",
     states.length,
   );
-  const skip = await p.getByRole("button", { name: "Skip" }).boundingBox();
-  // The bar pinned at the bottom of the screen: whatever is drawn at the bottom middle.
-  const nav = await p.evaluate(() => {
-    let el = document.elementFromPoint(innerWidth / 2, innerHeight - 5);
-    while (el && getComputedStyle(el).position !== "fixed") el = el.parentElement;
-    return el ? { y: el.getBoundingClientRect().top } : null;
-  });
-  check(skip && nav && skip.y + skip.height <= nav.y, "Skip is on screen on a 360x640 phone, above the bottom bar, without scrolling", { skip, nav });
-  await shot(p, "farmer-phone-about-you", false);
-  await p.getByRole("button", { name: "Skip" }).click();
-  await p.waitForURL(/\/animals\/(?!new)[^/]+$/);
+  await card(p).scrollIntoViewIfNeeded();
+  await shot(p, "farmer-phone-today-about-you", false);
+  await shot(p, "farmer-phone-today-about-you-full");
+  await card(p).getByRole("button", { name: "Skip" }).click();
+  await p.waitForLoadState("networkidle");
+  await openToday(p);
   const skipped = (await db.query(`SELECT name, state, "profileAskedAt" FROM "User" WHERE phone=$1`, [e164("782")])).rows[0];
-  check(skipped.profileAskedAt && !skipped.name && !skipped.state, "Skip: goes on to her page, nothing saved, not asked again", skipped);
-  await addAnimal(p, db, { name: "Kelechi" });
-  check(!p.url().includes("about-you"), "the second animal: not asked again");
-  await p.goto(`${BASE}/about-you?next=/animals`);
-  await p.waitForURL("**/animals");
-  check(true, "opening \"About you\" again goes straight on");
+  check(skipped.profileAskedAt && !skipped.name && !skipped.state && (await card(p).count()) === 0, "Skip: nothing saved, and the card never shows again", skipped);
   await ctx.close();
 }
 {
-  // Answered, then changed in Settings.
+  // Answered on Today, then changed in Settings.
   const ctx = await newContext(b, PHONE, { ip: `10.61.0.${++ip}` });
   const p = await ctx.newPage();
   await signUp(p, ngoziPhone, "1357");
-  await p.goto(`${BASE}/animals/new`);
-  await p.check("input[name=type][value=GOAT]", { force: true });
-  await p.check("input[name=sex][value=FEMALE]", { force: true });
-  await p.fill("#name", "Ugo");
-  await p.check("input[name=ageMode][value=age]", { force: true });
-  await p.fill("#ageYears", "2");
-  await p.click("button[type=submit]");
-  await p.waitForURL("**/about-you**");
-  await p.getByLabel(/Your name/).fill("  Ngozi   Okafor ");
-  await p.selectOption("#about-state", "Enugu");
-  await p.getByRole("button", { name: "Save" }).click();
-  await p.waitForURL(/\/animals\/(?!new)[^/]+$/);
+  await addedYesterday(await firstAnimal(p, "Ugo", "GOAT"));
+  await openToday(p);
+  await card(p).getByLabel(/Your name/).fill("  Ngozi   Okafor ");
+  await card(p).locator("#about-state").selectOption("Enugu");
+  await card(p).getByRole("button", { name: "Save" }).click();
+  await p.waitForLoadState("networkidle");
+  await openToday(p);
   ngozi = (await db.query(`SELECT id, name, state FROM "User" WHERE phone=$1`, [ngoziE164])).rows[0];
-  check(ngozi.name === "Ngozi Okafor" && ngozi.state === "Enugu", "Save: name (spaces tidied) and state saved, on to her page", ngozi);
+  check(ngozi.name === "Ngozi Okafor" && ngozi.state === "Enugu" && (await card(p).count()) === 0, "Save: name (spaces tidied) and state saved; the card is gone", ngozi);
 
   await p.goto(`${BASE}/settings`);
   await p.getByRole("heading", { name: "About you" }).waitFor();
@@ -185,11 +188,58 @@ const list = async (page, query = "") => {
 let all = await list(lap);
 check(all.includes("Ngozi Okafor") && all.includes(`0803 ••• ${ngoziE164.slice(-4)}`), "list: name, and the phone with its middle hidden", all.slice(0, 120).replace(/\n+/g, " | "));
 check(!all.includes(ngoziE164) && !all.includes(local(ngoziE164)) && !all.includes(ngoziE164.slice(4)), "list: never a whole phone number");
-check(all.includes("gbenga.farm@gmail.test"), "list: email for a farmer with no phone");
+check((await list(lap, "?q=gbenga")).includes("gbenga.farm@gmail.test"), "list: email for a farmer with no phone");
+await list(lap, "?state=Kano");
 const lateRow = lap.getByRole("list", { name: "Farmers" }).getByRole("listitem").filter({ hasText: "Late Lami" });
-check((await lateRow.innerText()).includes("1 late") && (await lateRow.locator(".text-red-800").count()) === 1, "list: late jobs in red", await lateRow.innerText());
+check((await lateRow.innerText()).includes("1 late") && (await lateRow.locator(".text-red-800:visible").count()) === 1, "list: late jobs in red", await lateRow.innerText());
 check((await lap.getByRole("list", { name: "Farmers" }).getByRole("listitem").filter({ hasText: "Late Lami" }).innerText()).includes("Yesterday"), "list: last seen");
+await list(lap);
 await shot(lap, "admin-laptop-farmers");
+check(await lap.getByRole("combobox", { name: "State" }).isVisible(), "laptop: the filters are always in the search row");
+
+// ---- On a phone: search box only, filters behind "Filter"; three short lines per farmer ----
+await list(sup);
+const stateBox = sup.getByRole("combobox", { name: "State" });
+check((await sup.getByRole("searchbox", { name: "Search" }).isVisible()) && !(await stateBox.isVisible()), "phone: only the search box shows; State, Animal and Show are hidden");
+await sup.getByRole("button", { name: "Filter" }).click();
+check((await stateBox.isVisible()) && (await sup.getByRole("combobox", { name: "Animal" }).isVisible()) && (await sup.getByRole("combobox", { name: "Show" }).isVisible()), "phone: \"Filter\" shows them");
+await stateBox.selectOption("Kano");
+await sup.getByRole("button", { name: "Find" }).click();
+await sup.waitForURL(/state=Kano/);
+await sup.getByRole("list", { name: "Farmers" }).waitFor();
+check((await sup.getByRole("button", { name: "Filter (1)" }).getAttribute("aria-expanded")) === "true", "phone: with a filter in use, the button says so and stays open");
+const lines = async (who) => {
+  const row = sup.getByRole("list", { name: "Farmers" }).getByRole("listitem").filter({ hasText: who });
+  // Each line as shown: the phone block's children, with their words joined, and whether name and phone sit side by side.
+  return row.evaluate((li) => {
+    const box = [...li.querySelectorAll("a > span")].find((x) => getComputedStyle(x).display !== "none");
+    const [first, ...rest] = [...box.children];
+    const [name, phone] = [...first.children].map((x) => x.getBoundingClientRect().top);
+    return [Math.abs(name - phone) < 8 ? [...first.children].map((x) => x.innerText).join(" ").trim() : "name and phone on 2 lines", ...rest.map((x) => x.innerText.trim())];
+  });
+};
+const lami = await lines("Late Lami");
+check(lami.length === 3 && /Late Lami/.test(lami[0]) && /0803 ••• \d{4}/.test(lami[0]) && lami[1] === "1 animal · seen yesterday" && lami[2] === "1 late job", "phone: 3 short lines: name and phone, animals and last seen, late jobs", lami);
+check((await sup.getByText("1 late job").evaluate((el) => getComputedStyle(el).color)) === "rgb(200, 16, 46)", "…late jobs in red");
+await list(sup, "?state=Oyo");
+const chidiLines = await lines("Chidi Rabbits");
+check(chidiLines.length === 2, "phone: no late jobs, no third line", chidiLines);
+await shot(sup, "admin-phone-farmers-filter");
+
+// ---- 25 at a time, with Next and Back ----
+const have = Number((await db.query(`SELECT count(*) n FROM "User"`)).rows[0].n);
+for (let i = have; i < 30; i++) {
+  // Joined long ago, so they are on the last page and not in the screenshots.
+  const filler = await makeFarmer(db, `+23490${String(Date.now() % 1e4).padStart(4, "0")}${String(i).padStart(4, "0")}`);
+  await db.query(`UPDATE "User" SET "createdAt"=now() - interval '300 days' WHERE id=$1`, [filler.userId]);
+}
+await list(lap);
+const firstPage = await lap.getByRole("list", { name: "Farmers" }).getByRole("listitem").count();
+check(firstPage === 25 && (await lap.getByRole("link", { name: "Back" }).count()) === 0, "25 farmers at a time; no Back on the first page", firstPage);
+await lap.getByRole("link", { name: "Next" }).click();
+await lap.waitForURL(/page=2/);
+await lap.getByRole("list", { name: "Farmers" }).waitFor();
+check((await lap.getByRole("link", { name: "Back" }).count()) === 1 && /page 2 of/.test(await lap.locator("main").innerText()), "Next goes to page 2, which has Back");
 
 const finds = async (q, who) => (await list(lap, `?q=${encodeURIComponent(q)}`)).includes(who);
 check(await finds("ngozi", "Ngozi Okafor"), "search: name, any case");

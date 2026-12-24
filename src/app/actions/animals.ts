@@ -112,13 +112,7 @@ async function createAnimalImpl(
   revalidatePath("/animals");
   // A new female opens on her own page, where the first thing she asks is
   // "When did you cross her?". Males go back to the list.
-  const next = parsed.sex === "FEMALE" ? `/animals/${id}` : "/animals";
-  // After the first animal, "About you" is asked once (with Skip) on the way there.
-  const [count, me] = await Promise.all([
-    prisma.animal.count({ where: { userId: user.id } }),
-    prisma.user.findUnique({ where: { id: user.id }, select: { profileAskedAt: true } }),
-  ]);
-  redirect(count === 1 && me && !me.profileAskedAt ? `/about-you?next=${encodeURIComponent(next)}` : next);
+  redirect(parsed.sex === "FEMALE" ? `/animals/${id}` : "/animals");
 }
 
 async function updateAnimalImpl(

@@ -2,7 +2,7 @@
 // once with Undo, "I don't know the date" saves nothing, the card turns red only when late, a male's
 // page is one line, and farmers never read "Open" or "Served".
 import { chromium } from "playwright";
-import { BASE, OUT, SMALL_PHONE, TODAY, addDays, connectDb, makeEvent, makeJob, newContext, phone, signUp, suite, skipAboutYou } from "./lib.mjs";
+import { BASE, OUT, SMALL_PHONE, TODAY, addDays, connectDb, makeEvent, makeJob, newContext, phone, signUp, suite } from "./lib.mjs";
 
 const { check, done } = suite();
 const db = await connectDb();
@@ -26,7 +26,7 @@ async function add({ name, tag, sex = "FEMALE" }) {
   await p.check("input[name=ageMode][value=age]", { force: true });
   await p.fill("#ageYears", "2");
   await p.click("button[type=submit]");
-  await skipAboutYou(p);
+  await p.waitForURL((u) => u.pathname !== "/animals/new");
   await p.waitForLoadState("networkidle");
   return (await db.query(`SELECT id FROM "Animal" WHERE name=$1 AND "userId"=$2`, [name, userId])).rows[0].id;
 }
