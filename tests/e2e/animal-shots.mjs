@@ -82,7 +82,11 @@ async function female(name, tag, events, jobs) {
     [id, userId, name, tag],
   );
   for (const [type, days] of events) await makeEvent(db, id, type, addDays(TODAY, days));
-  for (const [type, days, opts] of jobs) await makeJob(db, id, type, addDays(TODAY, days), opts);
+  // Jobs done long ago were done on their day, not today.
+  for (const [type, days, opts] of jobs) {
+    const done = opts?.status === "DONE" ? { completedAt: new Date(`${addDays(TODAY, days)}T09:00:00Z`) } : {};
+    await makeJob(db, id, type, addDays(TODAY, days), { ...opts, ...done });
+  }
   return id;
 }
 const done_ = { status: "DONE" };
@@ -131,6 +135,36 @@ await shot("14-animals-list");
 // Today with the same animals: a heat check due, getting ready (late), has she given birth, and Not yet.
 await p.goto(`${BASE}/today`);
 await shot("15-today");
+const first = p.getByRole("region", { name: "Do this first" });
+const lineCount = (loc) => loc.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+check((await lineCount(first.getByText("Do this first", { exact: true }))) === 1, "Today 360px: DO THIS FIRST on one line");
+check((await lineCount(first.getByText(/days? late$/))) === 1, "Today 360px: 3 days late on one line");
+const fits = await first.evaluate((card) => {
+  const right = card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
+  return [...card.querySelectorAll("p, span")].every((el) => el.getBoundingClientRect().right <= right + 0.5);
+});
+check(fits, "Today 360px: everything in the red card stays inside its padding");
+check((await first.getByRole("button", { name: /^(Mark as done|Done)$/ }).count()) === 0, "Today: Has she given birth? has no Mark as done");
+const notYetBtn = first.getByRole("button", { name: "Not yet", exact: true });
+const navTop = await p.locator("nav").last().evaluate((n) => n.getBoundingClientRect().top);
+const btnBottom = await notYetBtn.evaluate((b) => b.getBoundingClientRect().bottom);
+check(btnBottom <= navTop && (await first.getByRole("button", { name: "Yes", exact: true }).isVisible()), "Today 360x640: Yes and Not yet show without scrolling", { btnBottom, navTop });
+const amakaRow = p.getByRole("main").locator("li").filter({ hasText: /\bAmaka\b/ });
+check((await amakaRow.count()) === 0, "Amaka is the top card, not also in the list");
+const coming = p.getByRole("main").locator("section").filter({ has: p.getByRole("heading", { name: "Coming up" }) });
+const comingName = coming.getByText("Big Mama Chioma", { exact: true });
+check((await comingName.count()) === 1 && (await comingName.evaluate((el) => el.scrollWidth <= el.clientWidth)), "Coming up: the whole name, on 2 lines if needed");
+check((await p.getByRole("button", { name: /^Show all/ }).count()) === 0, "no Show all (n)");
+
+// A second birth asked in the list: Yes and Not yet right there too.
+const second = await female("Nkechi", "61", [["SERVED", -116], ["PREGNANCY_CONFIRMED", -88]], [["HEAT_CHECK", -95, done_], ["PREGNANCY_CHECK", -88, done_], ["BIRTH_DUE", -9]]);
+await p.goto(`${BASE}/today`);
+await p.waitForLoadState("networkidle");
+await p.getByRole("button", { name: /^Show \d+ more$/ }).click().catch(() => {});
+const nkechiRow = p.getByRole("main").locator("li").filter({ hasText: "Nkechi" });
+check((await nkechiRow.getByRole("group", { name: "Has she given birth?" }).getByRole("button", { name: "Not yet", exact: true }).count()) === 1 && (await nkechiRow.getByRole("button", { name: "Done", exact: true }).count()) === 0, "Also today: Has she given birth? with Yes and Not yet, no Done", await nkechiRow.innerText());
+await shot("16-today-two-births");
+void second;
 
 void ada;
 await db.query(`DELETE FROM "User" WHERE id=$1`, [userId]);

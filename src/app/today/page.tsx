@@ -225,7 +225,7 @@ async function TodayListImpl() {
                   >
                     <AnimalAvatar type={r.animal.type} size="md" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xl font-extrabold">{animalLabel(r.animal)}</span>
+                      <span className="block break-words text-xl font-extrabold leading-snug">{animalLabel(r.animal)}</span>
                       <span className="block text-lg font-semibold text-ink">{REMINDER_LABELS[r.type]}</span>
                       <span className="block text-base font-medium text-muted">{formatDate(due)}</span>
                     </span>
@@ -294,31 +294,31 @@ function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: stri
   return (
     <section
       aria-label="Do this first"
-      className={`rounded-3xl p-5 ${when.late ? "bg-red-800 text-white" : "bg-brand-800 text-paper"}`}
+      className={`rounded-3xl p-4 ${when.late ? "bg-red-800 text-white" : "bg-brand-800 text-paper"}`}
     >
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-base font-extrabold uppercase tracking-wide">Do this first</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="whitespace-nowrap text-base font-extrabold uppercase tracking-wide">Do this first</p>
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-lg font-extrabold ${
+          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-base font-extrabold ${
             when.late ? "bg-white text-red-800" : "bg-accent-400 text-action"
           }`}
         >
-          <ClockIcon className="h-5 w-5" />
+          <ClockIcon className="h-4 w-4 shrink-0" />
           {when.text}
         </span>
       </div>
-      <p className="mt-4 text-3xl font-extrabold leading-tight">{labelOf(r, today)}</p>
+      <p className="mt-3 text-3xl font-extrabold leading-tight">{labelOf(r, today)}</p>
       <Link
         href={`/animals/${r.animal.id}`}
-        className="mt-2 flex min-h-12 items-center gap-2 text-2xl font-bold active:opacity-70"
+        className="flex min-h-12 items-center gap-2 text-2xl font-bold active:opacity-70"
       >
         <span className="truncate underline decoration-2 underline-offset-4">{animalLabel(r.animal)}</span>
         <span className="shrink-0 text-lg font-semibold">
           · {TYPE_LABELS[r.animal.type].one}
         </span>
       </Link>
-      {extra && <p className="mt-1 text-lg font-semibold">{extra}</p>}
-      <div className="mt-5">
+      {extra && <p className="text-lg font-semibold">{extra}</p>}
+      <div className="mt-4">
         <DoneButton
           id={r.id}
           type={r.type}
@@ -328,6 +328,9 @@ function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: stri
           birthMin={serviceDateFor(toIsoDate(r.dueDate), r.animal.type)}
           today={today}
           variant="hero"
+          // "Has she given birth?": Yes and Not yet right here, as on her page.
+          askNow={birthOverdue(r, today)}
+          hideQuestion
         />
       </div>
     </section>
@@ -388,6 +391,8 @@ function TaskRow({
         afterCrossing={r.sourceEvent?.type === "SERVED"}
         birthMin={serviceDateFor(toIsoDate(r.dueDate), r.animal.type)}
         today={today}
+        askNow={!answered && birthOverdue(r, today)}
+        hideQuestion
       />
     </li>
   );

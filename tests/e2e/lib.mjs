@@ -274,12 +274,13 @@ export async function makeAnimal(db, userId, { name = null, tag = null, type = "
 }
 
 /** A job (reminder). `due` is YYYY-MM-DD. */
-export async function makeJob(db, animalId, type, due, { status = "PENDING", snoozedUntil = null } = {}) {
+/** completedAt: when a DONE job was done (default now, so it counts as done today). */
+export async function makeJob(db, animalId, type, due, { status = "PENDING", snoozedUntil = null, completedAt = null } = {}) {
   const reminderId = id("job");
   await db.query(
     `INSERT INTO "Reminder" (id, "animalId", type, "dueDate", status, "snoozedUntil", "completedAt", "updatedAt")
      VALUES ($1, $2, $3, $4, $5, $6, $7, now())`,
-    [reminderId, animalId, type, due, status, snoozedUntil, status === "DONE" ? new Date() : null],
+    [reminderId, animalId, type, due, status, snoozedUntil, status === "DONE" ? (completedAt ?? new Date()) : null],
   );
   return reminderId;
 }
