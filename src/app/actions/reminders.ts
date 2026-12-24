@@ -95,7 +95,8 @@ async function answerReminderImpl(
     if (answer === "NOT_SURE" && animal.reminderType === "PREGNANCY_CHECK") {
       await tx.reminder.update({
         where: { id: reminderId },
-        data: { snoozedUntil: new Date(`${addDays(today, ASK_AGAIN_DAYS.PREGNANCY_CHECK!)}T00:00:00Z`) },
+        // sentAt cleared: the SMS job only texts a job once, and it must text this one again on the day.
+        data: { snoozedUntil: new Date(`${addDays(today, ASK_AGAIN_DAYS.PREGNANCY_CHECK!)}T00:00:00Z`), sentAt: null },
         select: { id: true },
       });
       return { animalId: animal.id };
