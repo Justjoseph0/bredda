@@ -48,6 +48,7 @@ const SUITES = {
   "animal-shots": ["invite"],
   settings: ["sms", "invite"],
   "animals-list": ["invite"],
+  "animal-page": ["invite"],
   "add-animal": ["invite"],
   answers: ["invite"],
   births: ["invite"],

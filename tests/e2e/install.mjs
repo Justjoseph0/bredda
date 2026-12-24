@@ -110,9 +110,13 @@ async function walk(p, name, expected) {
   await p.goto(`${BASE}/animals/new`);
   await p.check("input[name=type][value=GOAT]", { force: true }); await p.check("input[name=sex][value=FEMALE]", { force: true });
   await p.fill("#name", "Adaeze"); await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "2");
-  await p.click("button[type=submit]"); await p.waitForURL(`${BASE}/animals`);
+  // A new female opens on her page: the question comes first, never the guide on top of it.
+  await p.click("button[type=submit]"); await p.waitForURL(/\/animals\/(?!new)[^/]+$/);
+  check(await p.getByRole("heading", { name: "When did you cross her?" }).isVisible(), "first animal saved: her page asks when she was crossed");
+  check(!(await guideShows(p, 2500)), "her page: no install guide on top of the question");
+  await p.goto(`${BASE}/animals`);
   const t0 = Date.now();
-  check(await guideShows(p), "first animal saved: the guide opens on its own", `${Date.now() - t0} ms`);
+  check(await guideShows(p), "then on the list: the guide opens on its own", `${Date.now() - t0} ms`);
   check((await heading(p)) === "Put Bredda on your phone", "intro heading", await heading(p));
   check(await dialog(p).getByRole("button", { name: "Install" }).isVisible(), "big Install button");
   check(await dialog(p).getByRole("button", { name: "Later" }).isVisible(), "small Later");

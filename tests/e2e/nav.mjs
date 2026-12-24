@@ -69,8 +69,10 @@ await pA.getByRole("heading", { name: /1 job/ }).waitFor();
 const ON = { today: "^/today$", animals: "^/animals$", animal: "^/animals/(?!new)[^/]+$", settings: "^/settings$" };
 const taps = [
   ["Today -> Animals tab", 'nav a[href="/animals"]', ANIMAL_ROW, "My animals", ON.animals],
-  ["Animals -> an animal", `${ANIMAL_ROW} >> nth=0`, "main header h1", "Her jobs", ON.animal],
-  ["Animal -> Settings", 'header a[href="/settings"]', "main h2", "Account", ON.settings],
+  ["Animals -> an animal", `${ANIMAL_ROW} >> nth=0`, "main h1", "About her", ON.animal],
+  // An animal's page has no logo row (and so no Settings button): go through Today.
+  ["Animal -> Today tab", 'nav a[href="/today"]', "main h1", "job today", ON.today],
+  ["Today -> Settings", 'header a[href="/settings"]', "main h2", "Account", ON.settings],
   ["Settings -> Today tab", 'nav a[href="/today"]', "main h1", "job today", ON.today],
 ];
 for (const [name, selector, want, text, path] of taps) {
@@ -131,7 +133,7 @@ const userB = (await db.query(`SELECT id FROM "User" WHERE phone=$1`, [e164("302
 await makeAnimal(db, userB, { name: "Chioma", type: "PIG" });
 for (const [name, selector, want, path] of [
   ["B: Today -> Animals", 'nav a[href="/animals"]', ANIMAL_ROW, ON.animals],
-  ["B: Animals -> an animal", `${ANIMAL_ROW} >> nth=0`, "main header h1", ON.animal],
+  ["B: Animals -> an animal", `${ANIMAL_ROW} >> nth=0`, "main h1", ON.animal],
   ["B: Animal -> Today", 'nav a[href="/today"]', "main h1", ON.today],
   ["B: Today -> Animals", 'nav a[href="/animals"]', ANIMAL_ROW, ON.animals],
 ]) {

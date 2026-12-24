@@ -2,7 +2,7 @@
 // Undo, cycle-ended cases, a birth date before the service, and a wrong "Gave birth" deleted from
 // her page. Dates are counted from today (see D in lib.mjs).
 import { chromium } from "playwright";
-import { BASE, OUT, D, dayMonthYear, connectDb, newContext, phone, signUp, suite } from "./lib.mjs";
+import { BASE, OUT, D, dayMonthYear, connectDb, logEvent as logOn, newContext, phone, signUp, suite } from "./lib.mjs";
 
 const S = OUT;
 const { check, done } = suite();
@@ -19,18 +19,19 @@ async function add(name, servedOn) {
   await p.check("input[name=sex][value=FEMALE]", { force: true });
   await p.fill("#name", name); await p.fill("#tagNumber", `${name.slice(0, 2)}${run}`);
   await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "3");
-  await p.click("button[type=submit]"); await p.waitForURL(`${BASE}/animals`);
-  await p.getByText(name, { exact: true }).first().click(); await p.waitForURL("**/animals/c*");
+  // A new female opens on her own page.
+  await p.click("button[type=submit]"); await p.waitForURL("**/animals/c*");
   ids[name] = p.url().split("/animals/")[1];
-  await logEvent(name, "Served", servedOn);
+  await logEvent(name, "Crossed", servedOn);
 }
 async function logEvent(name, label, date) {
-  const id = ids[name];
-  await p.goto(`${BASE}/animals/${id}`); await p.waitForLoadState("networkidle");
-  await p.getByRole("button", { name: label, exact: true }).click();
-  if (date) await p.fill(`#date-${id}`, date);
-  await p.getByRole("button", { name: "Save", exact: true }).click();
-  await p.getByRole("status").filter({ hasText: "Saved" }).waitFor();
+  await logOn(p, ids[name], label, date);
+}
+/** Her status as her ear tag says it ("Joy, due 14 Mar 2027"), and the main card's text. */
+async function herStatus() {
+  const tag = await p.getByRole("img", { name: /ear tag/ }).getAttribute("aria-label");
+  const card = await p.getByRole("region").first().innerText();
+  return `${tag} | ${card.replace(/\n+/g, " | ")}`;
 }
 async function state(name) {
   const ev = await db.query(`SELECT type, date::text FROM "BreedingEvent" WHERE "animalId"=$1 ORDER BY date, "createdAt"`, [ids[name]]);
@@ -101,8 +102,7 @@ await today();
 check((await timesAsked("Grace")) === 1, "Today asks once", await timesAsked("Grace"));
 await p.screenshot({ path: `${S}/b2-asked.png`, fullPage: true });
 await p.goto(`${BASE}/animals/${ids.Grace}`); await p.waitForLoadState("networkidle");
-const herJobs = p.locator("section", { has: p.getByRole("heading", { name: "Her jobs" }) });
-check((await herJobs.getByText("Has she given birth?").count()) === 1, "her page asks once");
+check((await p.getByRole("main").getByText("Has she given birth?", { exact: true }).count()) === 1, "her page asks once, as its main question");
 await p.goto(`${BASE}/animals`); await p.waitForLoadState("networkidle");
 check((await p.getByRole("main").locator("li", { hasText: "Grace" }).innerText()).includes("Has she given birth?"), "animals list: her job is Has she given birth?");
 
@@ -116,9 +116,9 @@ await undo("Grace");
 await today();
 check((await timesAsked("Grace")) === 1, "Undo Not yet: asked again (once)", await timesAsked("Grace"));
 
-// Yes with a date before she was served: refused.
+// Yes with a date before she was crossed: refused.
 const tooEarly = await answerBirth("Grace", "Yes", D("2026-08-10"));
-check(tooEarly.includes(`before she was served (${dayMonthYear(D("2026-08-22"))})`), "birth before service refused", tooEarly);
+check(tooEarly.includes(`before she was crossed (${dayMonthYear(D("2026-08-22"))})`), "birth before service refused", tooEarly);
 check((await p.locator("input[type=date]").getAttribute("min")) === D("2026-08-22"), "date picker starts at the service date", await p.locator("input[type=date]").getAttribute("min"));
 check((await state("Grace")).events === `SERVED@${D("2026-08-22")}`, "nothing recorded", (await state("Grace")).events);
 
@@ -168,19 +168,19 @@ check((await timesAsked("Kemi")) === 1, "late-recorded service with a passed bir
 // ================= 3. Wrong "Gave birth" on a pregnant sow, then deleted =================
 await add("Joy", D("2026-11-20"));
 await p.goto(`${BASE}/animals/${ids.Joy}`); await p.waitForLoadState("networkidle");
-const before = { status: (await p.getByRole("region", { name: "Breeding status" }).innerText()).replace(/\n+/g, " | "), ...(await state("Joy")) };
+const before = { status: await herStatus(), ...(await state("Joy")) };
 console.log("Joy before:", JSON.stringify(before));
 await logEvent("Joy", "Gave birth");
 await p.goto(`${BASE}/animals/${ids.Joy}`); await p.waitForLoadState("networkidle");
-const during = { status: (await p.getByRole("region", { name: "Breeding status" }).innerText()).replace(/\n+/g, " | "), ...(await state("Joy")) };
+const during = { status: await herStatus(), ...(await state("Joy")) };
 console.log("Joy after wrong birth:", JSON.stringify(during));
-check(during.status.startsWith("STATUS | Open") && during.reminders === "", "wrong birth: Open, no jobs");
+check(during.status.includes("not crossed yet") && during.status.includes("When did you cross her?") && during.reminders === "", "wrong birth: not crossed, no jobs", during.status);
 await p.getByRole("button", { name: "Delete" }).first().click();
 await p.getByRole("button", { name: "Yes, delete" }).click();
 await p.waitForFunction(() => !document.body.innerText.includes("Gave birth\n"), null, { timeout: 10000 }).catch(() => {});
 await p.waitForLoadState("networkidle");
 await p.goto(`${BASE}/animals/${ids.Joy}`); await p.waitForLoadState("networkidle");
-const after = { status: (await p.getByRole("region", { name: "Breeding status" }).innerText()).replace(/\n+/g, " | "), ...(await state("Joy")) };
+const after = { status: await herStatus(), ...(await state("Joy")) };
 console.log("Joy after deleting it:", JSON.stringify(after));
 check(after.status === before.status, "status and due date back", after.status);
 check(after.reminders === before.reminders, "reminders back", after.reminders);

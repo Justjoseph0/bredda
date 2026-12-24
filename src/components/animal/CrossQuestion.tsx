@@ -83,19 +83,6 @@ export function CrossQuestion({ animalId, males, today, heatToday = false }: Pro
       <h2 id="cross-question" className="text-[1.4rem] font-extrabold leading-tight tracking-tight">
         When did you cross her?
       </h2>
-      {!picking && !unknown && (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => {
-            setUnknown(true);
-            setError(null);
-          }}
-          className="-ml-1 h-10 rounded-lg px-1 text-base font-bold underline underline-offset-4 opacity-90 active:bg-white/10"
-        >
-          I don’t know the date
-        </button>
-      )}
 
       {picking ? (
         <div className="mt-3 space-y-3">
@@ -169,7 +156,7 @@ export function CrossQuestion({ animalId, males, today, heatToday = false }: Pro
         </>
       ) : (
         <>
-          <div className="mt-1 grid grid-cols-2 gap-2.5">
+          <div className="mt-3 grid grid-cols-2 gap-2.5">
             <button
               type="button"
               disabled={pending}
@@ -200,7 +187,18 @@ export function CrossQuestion({ animalId, males, today, heatToday = false }: Pro
             <CalendarIcon className="h-6 w-6" />
             Pick a date
           </button>
-{heatButton}
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              setUnknown(true);
+              setError(null);
+            }}
+            className="mt-1 h-11 w-full rounded-xl text-base font-bold underline underline-offset-4 opacity-90 active:bg-white/10"
+          >
+            I don’t know the date
+          </button>
+          {heatButton}
           {errorText}
         </>
       )}

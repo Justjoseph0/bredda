@@ -169,17 +169,30 @@ export async function addAnimal(page, db, { name, tag, type = "PIG", sex = "FEMA
   await page.check("input[name=ageMode][value=age]", { force: true });
   await page.fill("#ageYears", years);
   await page.click("button[type=submit]");
-  await page.waitForURL(`${BASE}/animals`);
+  // A new female opens on her own page; a male goes back to the list.
+  await page.waitForURL(sex === "FEMALE" ? /\/animals\/(?!new)[^/]+$/ : `${BASE}/animals`);
   const r = await db.query(`SELECT id FROM "Animal" WHERE ${name ? "name" : '"tagNumber"'}=$1 ORDER BY "createdAt" DESC LIMIT 1`, [name ?? tag]);
   return r.rows[0].id;
 }
 
-/** Records an event from the animal's page ("Served", "In heat", ...), on `date` if given. */
+/**
+ * Records an event from the animal's page ("Crossed", "In heat", ...), on `date` if given.
+ * While she is not crossed, "Crossed" is the question at the top ("Pick a date"); anything else
+ * is under "Something else happened".
+ */
 export async function logEvent(page, id, label, date) {
+  if (label === "Served") label = "Crossed";
   await page.goto(`${BASE}/animals/${id}`);
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: label, exact: true }).click();
-  if (date) await page.fill(`#date-${id}`, date);
+  const pick = page.getByRole("button", { name: "Pick a date" });
+  if (label === "Crossed" && (await pick.count())) {
+    await pick.click();
+    await page.fill(`#cross-date-${id}`, date ?? TODAY);
+  } else {
+    await page.locator("summary", { hasText: "Something else happened" }).click();
+    await page.getByRole("button", { name: label, exact: true }).click();
+    if (date) await page.fill(`#date-${id}`, date);
+  }
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Saved" }).waitFor();
 }

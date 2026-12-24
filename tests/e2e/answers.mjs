@@ -1,7 +1,7 @@
 // Heat and pregnancy checks: the Yes / No / Not sure answers and Undo, on Today and on her page,
 // checking the database after each step. Dates are counted from today (see D in lib.mjs).
 import { chromium } from "playwright";
-import { BASE, OUT, D, connectDb, newContext, phone, signUp, suite } from "./lib.mjs";
+import { BASE, OUT, D, connectDb, logEvent, newContext, phone, signUp, suite } from "./lib.mjs";
 
 const S = OUT;
 const t = suite();
@@ -32,13 +32,10 @@ async function add(name, tag, servedOn) {
   await p.check("input[name=sex][value=FEMALE]", { force: true });
   await p.fill("#name", name); await p.fill("#tagNumber", tag);
   await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "2");
-  await p.click("button[type=submit]"); await p.waitForURL(`${BASE}/animals`);
-  await p.getByText(name).first().click(); await p.waitForURL("**/animals/c*");
+  // A new female opens on her own page, which asks when she was crossed.
+  await p.click("button[type=submit]"); await p.waitForURL("**/animals/c*");
   const id = p.url().split("/animals/")[1];
-  await p.getByRole("button", { name: "Served", exact: true }).click();
-  await p.fill(`#date-${id}`, servedOn);
-  await p.getByRole("button", { name: "Save", exact: true }).click();
-  await p.getByRole("status").filter({ hasText: "Saved" }).waitFor();
+  await logEvent(p, id, "Crossed", servedOn);
   return id;
 }
 
@@ -130,10 +127,13 @@ await show("Bessie", "Undo", { events: `SERVED@${D("2026-09-01")}`, open: `BIRTH
 // ---- Same question on the animal page ----
 const heidi = (await db.query(`SELECT id FROM "Animal" WHERE name='Heidi'`)).rows[0].id;
 await p.goto(`${BASE}/animals/${heidi}`);
-await p.getByRole("button", { name: "Done", exact: true }).click();
-const q = await p.getByRole("group").getAttribute("aria-label");
-await p.getByRole("group").getByRole("button", { name: "Yes", exact: true }).click();
-await p.getByRole("group").waitFor({ state: "detached" });
+// Her next job is the card at the top: "Mark as done", then the question.
+await p.getByRole("button", { name: /^(Mark as done|Done)$/ }).first().click();
+// The question (not "Something else happened", which is a group too).
+const question = p.getByRole("group", { name: /\?$/ });
+const q = await question.getAttribute("aria-label");
+await question.getByRole("button", { name: "Yes", exact: true }).click();
+await question.waitFor({ state: "detached" });
 await p.waitForLoadState("networkidle");
 console.log(`     animal page asked: "${q}"`);
 await show("Heidi", "animal page heat check → Yes", { events: `SERVED@${D("2026-11-30")}, IN_HEAT@${D("2026-12-21")}`, open: `HEAT_CHECK@${D("2026-12-21")} DONE (+event), HEAT_CHECK@${D("2027-01-11")} PENDING` });

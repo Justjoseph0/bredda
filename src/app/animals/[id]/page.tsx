@@ -8,7 +8,7 @@ import { DoneButton } from "@/components/DoneButton";
 import { AnimalLoading, BackToAnimals } from "@/components/PageLoading";
 import { ChevronRight, ClockIcon, PencilIcon } from "@/components/Icons";
 import { EventLogger } from "@/components/EventLogger";
-import { LinkSpinner } from "@/components/LinkPending";
+import { IconOrSpinner, LinkSpinner } from "@/components/LinkPending";
 import { ReminderItem } from "@/components/ReminderItem";
 import { CrossQuestion } from "@/components/animal/CrossQuestion";
 import { SavedNote } from "@/components/animal/SavedNote";
@@ -233,11 +233,13 @@ async function AnimalDetailsImpl({
           </BackToAnimals>
           <Link
             href={`/animals/${animal.id}/edit`}
-            className="-mr-2 inline-flex h-12 items-center gap-1.5 rounded-xl px-3 text-lg font-bold text-brand-800 active:bg-brand-50"
+            // Its text lines up with the right edge of the card below.
+            className="-mr-3 inline-flex h-12 items-center gap-1.5 rounded-xl px-3 text-lg font-bold text-brand-800 active:bg-brand-50"
           >
-            <PencilIcon className="h-5 w-5" />
+            <IconOrSpinner>
+              <PencilIcon className="h-5 w-5" />
+            </IconOrSpinner>
             Edit
-            <LinkSpinner />
           </Link>
         </div>
         <div className="flex items-center gap-5">

@@ -1,7 +1,7 @@
 // Animals list: rows, order, late text, the red rule, 6 rows on screen; days late counted from
 // the birth date; tapping a row opens her page.
 import { chromium } from "playwright";
-import { BASE, OUT, TODAY, D, connectDb, newContext, phone, signUp, suite } from "./lib.mjs";
+import { BASE, OUT, TODAY, D, connectDb, logEvent as logOn, newContext, phone, signUp, suite } from "./lib.mjs";
 
 const { check, done } = suite();
 const S = OUT;
@@ -18,17 +18,16 @@ async function add(name, { type = "PIG", sex = "FEMALE" } = {}) {
   await p.check(`input[name=sex][value=${sex}]`, { force: true });
   await p.fill("#name", name); await p.fill("#tagNumber", `${name.slice(0, 2).toUpperCase()}${run}`);
   await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "3");
-  await p.click("button[type=submit]"); await p.waitForURL(`${BASE}/animals`);
+  await p.click("button[type=submit]");
+  await p.waitForURL((u) => u.pathname !== "/animals/new");
   const r = await db.query(`SELECT id FROM "Animal" WHERE name=$1 ORDER BY "createdAt" DESC LIMIT 1`, [name]);
   ids[name] = r.rows[0].id;
+  // A new female opens on her own page; a male goes back to the list.
+  const want = sex === "FEMALE" ? `${BASE}/animals/${ids[name]}` : `${BASE}/animals`;
+  check(p.url() === want, `${name}: after adding, ${sex === "FEMALE" ? "her page" : "the list"}`, p.url());
 }
 async function logEvent(name, label, date) {
-  const id = ids[name];
-  await p.goto(`${BASE}/animals/${id}`); await p.waitForLoadState("networkidle");
-  await p.getByRole("button", { name: label, exact: true }).click();
-  if (date) await p.fill(`#date-${id}`, date);
-  await p.getByRole("button", { name: "Save", exact: true }).click();
-  await p.getByRole("status").filter({ hasText: "Saved" }).waitFor();
+  await logOn(p, ids[name], label, date);
 }
 /** Moves her events and reminders so her first pending job is `late` days late. */
 async function makeLate(name, late) {
@@ -57,7 +56,7 @@ await add("Efe", { type: "GOAT" }); await logEvent("Efe", "Served", TODAY);
 await list();
 const main = p.getByRole("main");
 const pigRows = main.locator("section", { has: p.getByRole("heading", { name: /^Pigs/ }) }).locator("li");
-const names = await pigRows.evaluateAll((els) => els.map((e) => e.querySelector("a span span span").textContent));
+const names = await pigRows.evaluateAll((els) => els.map((e) => e.querySelector("a span span span span").textContent));
 console.log("pig order:", names.join(" | "));
 check(names.slice(0, 3).join(",") === "Ada,Mama Ngozi,Bisi", "late animals at the top, latest first");
 check(names.slice(3).join(",") === "Boss,Chika,Dupe", "the rest by name");
@@ -66,7 +65,8 @@ for (const n of names) console.log("  row:", await line(n));
 check((await line("Mama Ngozi")).includes("Has she given birth? 17 days late"), "Mama Ngozi: 17 days late (from birth date)", await line("Mama Ngozi"));
 check((await line("Ada")).includes("25 days late"), "Ada: 25 days late");
 check((await line("Bisi")).includes("2 days late"), "Bisi: 2 days late");
-check((await line("Dupe")).includes("Open · no jobs"), "Dupe: shows status when no job", await line("Dupe"));
+check((await line("Dupe")).includes("Add the day you crossed her"), "Dupe: not crossed, asks for the day", await line("Dupe"));
+check((await line("Dupe")).includes("Not crossed") && !/\bOpen\b/.test(await line("Dupe")), "Dupe: label Not crossed, never Open", await line("Dupe"));
 check((await line("Boss")).includes("Male · no jobs"), "Boss: male, no jobs", await line("Boss"));
 check((await line("Ada")).includes(`Tag AD${run}`), "tag beside name");
 const colour = (n) => pigRows.filter({ hasText: n }).getByText(/days? late|no jobs|in \d+ days?/).evaluate((e) => getComputedStyle(e).color);
@@ -96,8 +96,9 @@ await pigRows.filter({ hasText: "Mama Ngozi" }).click();
 await p.waitForURL(`**/animals/${ids["Mama Ngozi"]}`);
 check(true, "tapping a row opens her page");
 await p.waitForLoadState("networkidle");
-const jobs = await main.locator("section", { has: p.getByRole("heading", { name: "Her jobs" }) }).innerText();
-check(jobs.includes("17 days late") && !jobs.includes("24 days late"), "her page: 17 days late", jobs.replace(/\n/g, " / ").slice(0, 160));
+const jobs = await main.getByRole("region", { name: "Has she given birth?" }).innerText();
+check(/17 days ago/i.test(jobs) && !/24 days/i.test(jobs), "her page: birth 17 days ago", jobs.replace(/\n/g, " / ").slice(0, 160));
+await p.locator("summary", { hasText: "Something else happened" }).click();
 check((await p.getByRole("button", { name: "In heat", exact: true }).count()) === 1, "In heat button still on her page");
 await p.screenshot({ path: `${S}/list-her-page.png` });
 

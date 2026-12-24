@@ -128,7 +128,10 @@ for (const [name, opts] of [["phone", PIXEL_7], ["360", SMALL_PHONE], ["desktop"
 
   await p.fill("#ageMonths", "6");
   await p.click("button[type=submit]");
-  await p.waitForURL(`${BASE}/animals`);
+  // A new female opens on her own page, with "When did you cross her?" first.
+  await p.waitForURL(/\/animals\/(?!new)[^/]+$/);
+  check(await p.getByRole("heading", { name: "When did you cross her?" }).isVisible(), "saved: her page opens, asking when she was crossed");
+  await p.goto(`${BASE}/animals`);
   await p.waitForLoadState("networkidle");
   const goats = p.getByRole("main").locator("section", { has: p.getByRole("heading", { name: /^Goats/ }) });
   check((await goats.innerText()).includes("Amina"), "saved: Amina is listed under Goats");
