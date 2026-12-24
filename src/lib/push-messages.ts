@@ -64,9 +64,14 @@ export function animalName(a: { name: string | null; tagNumber: string | null; t
 
 type Job = { id: string; type: ReminderTypeValue; dueIso: string; jobIso: string; animal: JobAnimal };
 
-function toJob(r: { id: string; type: ReminderTypeValue; dueDate: Date; animal: JobAnimal }, todayIso: string): Job {
+function toJob(
+  r: { id: string; type: ReminderTypeValue; dueDate: Date; snoozedUntil?: Date | null; animal: JobAnimal },
+  todayIso: string,
+): Job {
   const dueIso = iso(r.dueDate);
-  return { id: r.id, type: r.type, dueIso, jobIso: jobDate(r.type, dueIso, r.animal.type, todayIso), animal: r.animal };
+  // A pregnancy check answered "Not sure" counts from the day it is asked again (never "late").
+  const jobIso = jobDate(r.type, dueIso, r.animal.type, todayIso, r.snoozedUntil ? iso(r.snoozedUntil) : null);
+  return { id: r.id, type: r.type, dueIso, jobIso, animal: r.animal };
 }
 
 /** "Check Rosie for heat today" (full) or "check Rosie for heat" (inside the Sunday summary). */

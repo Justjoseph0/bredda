@@ -7,7 +7,7 @@ import { lockAnimalOfReminder, syncLockedAnimal } from "@/lib/reminder-sync";
 import { requireUser } from "@/lib/session";
 import { toIsoDate, todayInNigeria } from "@/lib/animals";
 import { addDays, computeStatus, formatDate } from "@/lib/breeding";
-import { asksAboutBirth, eventForAnswer, serviceDateFor, type ReminderAnswer } from "@/lib/reminders";
+import { ASK_AGAIN_DAYS, asksAboutBirth, eventForAnswer, serviceDateFor, type ReminderAnswer } from "@/lib/reminders";
 
 export type ReminderResult = { ok: true } | { ok: false; error: string };
 
@@ -91,6 +91,16 @@ async function answerReminderImpl(
       return { animalId: animal.id };
     }
 
+    // "Not sure" on a pregnancy check: the job stays open and is asked again in 7 days.
+    if (answer === "NOT_SURE" && animal.reminderType === "PREGNANCY_CHECK") {
+      await tx.reminder.update({
+        where: { id: reminderId },
+        data: { snoozedUntil: new Date(`${addDays(today, ASK_AGAIN_DAYS.PREGNANCY_CHECK!)}T00:00:00Z`) },
+        select: { id: true },
+      });
+      return { animalId: animal.id };
+    }
+
     const eventType = animal.sex === "FEMALE" ? eventForAnswer(animal.reminderType, answer) : null;
     let resultEventId: string | null = null;
     if (eventType) {
@@ -131,7 +141,7 @@ async function answerReminderImpl(
 
 /**
  * For a mistaken answer. Reopens a done job and removes the event its answer recorded,
- * if any; or, after "Not yet", shows the job again today.
+ * if any; or, after "Not yet" or "Not sure", shows the job again today.
  */
 async function undoReminderDoneImpl(reminderId: string): Promise<ReminderResult> {
   const user = await requireUser();
@@ -140,7 +150,7 @@ async function undoReminderDoneImpl(reminderId: string): Promise<ReminderResult>
     const animal = await lockAnimalOfReminder(tx, reminderId, user.id);
     if (!animal) return null;
 
-    // After "Not yet" (on an open job, or on "Get ready for birth" that was already done).
+    // After "Not yet" or "Not sure" (on an open job, or on "Get ready for birth" that was already done).
     if (animal.snoozedUntil && !animal.resultEventId) {
       await tx.reminder.update({ where: { id: reminderId }, data: { snoozedUntil: null }, select: { id: true } });
       return animal.id;

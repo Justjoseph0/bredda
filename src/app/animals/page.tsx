@@ -13,7 +13,15 @@ import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
 import { ANIMAL_TYPES, TYPE_LABELS, toIsoDate, todayInNigeria } from "@/lib/animals";
 import { STATUS_LABELS, computeStatus, formatDate, type StatusResult } from "@/lib/breeding";
-import { RED_AFTER_DAYS_LATE, asksAboutBirth, jobDate, lateness, reminderLabel } from "@/lib/reminders";
+import {
+  RED_AFTER_DAYS_LATE,
+  askAgainText,
+  asksAboutBirth,
+  isWaiting,
+  jobDate,
+  lateness,
+  reminderLabel,
+} from "@/lib/reminders";
 
 export const metadata = { title: "My animals · Bredda" };
 
@@ -71,7 +79,7 @@ async function AnimalListImpl() {
         where: { OR: [{ status: "PENDING" }, { type: "BIRTH_DUE", status: "DONE", resultEventId: null }] },
         orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
         take: 5,
-        select: { type: true, dueDate: true, status: true, resultEventId: true },
+        select: { type: true, dueDate: true, status: true, resultEventId: true, snoozedUntil: true },
       },
     },
   });
@@ -110,14 +118,20 @@ async function AnimalListImpl() {
       )
       .map((r) => {
         const due = toIsoDate(r.dueDate);
-        return { r, due, at: jobDate(r.type, due, a.type, today) };
+        const waitUntil = r.snoozedUntil && toIsoDate(r.snoozedUntil);
+        return { r, due, waitUntil, at: jobDate(r.type, due, a.type, today, waitUntil) };
       })
       .sort((x, y) => x.at.localeCompare(y.at))[0];
     let next: Job | null = null;
     if (job) {
       const l = lateness(today, job.at);
       const when = l.days === 0 && job.at === today ? "due today" : l.text;
-      next = { text: jobLine(reminderLabel(job.r.type, job.due, a.type, today), when), daysLate: l.days };
+      const label = reminderLabel(job.r.type, job.due, a.type, today);
+      next =
+        // "Not sure" on a pregnancy check: "We'll ask you again on 31 Dec".
+        job.r.type === "PREGNANCY_CHECK" && job.waitUntil && isWaiting(job.waitUntil, today)
+          ? { text: `${label} · ${askAgainText(job.waitUntil)}`, daysLate: 0 }
+          : { text: jobLine(label, when), daysLate: l.days };
     }
     return { a, status, next };
   });

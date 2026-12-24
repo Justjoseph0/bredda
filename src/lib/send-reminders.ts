@@ -31,6 +31,8 @@ export async function sendDueReminders(prisma: PrismaClient, todayIso: string): 
       status: "PENDING",
       sentAt: null,
       dueDate: { lte: new Date(`${todayIso}T00:00:00Z`) },
+      // Not while it waits to be asked again ("Not sure", "Not yet").
+      OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: new Date(`${todayIso}T00:00:00Z`) } }],
       // Farmers who log in only with Google have no number to text.
       animal: { user: { reminderSmsEnabled: true, phone: { not: null } } },
     },

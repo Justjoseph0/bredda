@@ -5,6 +5,7 @@ import {
   GESTATION_DAYS,
   addDays,
   daysBetween,
+  formatDate,
   sortNewestFirst,
   type EventTypeValue,
 } from "./breeding";
@@ -46,6 +47,34 @@ export const REMINDER_QUESTIONS: Partial<Record<ReminderTypeValue, ReminderQuest
     ],
   },
 };
+
+/** The heat check that follows a crossing: if she is on heat again, the crossing did not take. */
+export const HEAT_AGAIN_QUESTION: ReminderQuestion = {
+  question: "Is she on heat again?",
+  answers: REMINDER_QUESTIONS.HEAT_CHECK!.answers,
+};
+
+/**
+ * Days until a job answered "Not sure" (pregnancy check) or "Not yet" (birth) is asked again.
+ * Until then it is hidden from Today and from the phone reminders.
+ */
+export const ASK_AGAIN_DAYS: Partial<Record<ReminderTypeValue, number>> = { PREGNANCY_CHECK: 7, BIRTH_DUE: 1 };
+
+/** True while a job waits to be asked again ("Not sure", "Not yet"). */
+export function isWaiting(snoozedUntil: string | null | undefined, todayIso: string): boolean {
+  return !!snoozedUntil && snoozedUntil > todayIso;
+}
+
+/** True when the job was answered "Not sure" / "Not yet" today (so Today lists it with Undo). */
+export function answeredToday(type: ReminderTypeValue, snoozedUntil: string | null | undefined, todayIso: string): boolean {
+  const days = ASK_AGAIN_DAYS[type];
+  return !!snoozedUntil && days !== undefined && snoozedUntil === addDays(todayIso, days);
+}
+
+/** "We'll ask you again on 31 Dec". */
+export function askAgainText(snoozedUntil: string): string {
+  return `We’ll ask you again on ${formatDate(snoozedUntil).replace(/ \d{4}$/, "")}`;
+}
 
 /**
  * Once the expected birth date has passed, "Get ready for birth" becomes this question.
@@ -101,15 +130,19 @@ export function asksAboutBirth(
 
 /**
  * The day a job counts from when saying how late it is. For "Has she given birth?" that
- * is her expected birth date, not the earlier "Get ready for birth" date.
+ * is her expected birth date, not the earlier "Get ready for birth" date. A pregnancy check
+ * answered "Not sure" counts from the day it is asked again, so it never comes back as late.
  */
 export function jobDate(
   type: ReminderTypeValue,
   dueIso: string,
   animalType: AnimalTypeValue,
   todayIso: string,
+  snoozedUntil?: string | null,
 ): string {
-  return isBirthOverdue(type, dueIso, animalType, todayIso) ? birthDateFor(dueIso, animalType) : dueIso;
+  if (isBirthOverdue(type, dueIso, animalType, todayIso)) return birthDateFor(dueIso, animalType);
+  if (type === "PREGNANCY_CHECK" && snoozedUntil && snoozedUntil > dueIso) return snoozedUntil;
+  return dueIso;
 }
 
 /** Jobs are shown in red only when more than this many days late. */
@@ -133,9 +166,14 @@ export function reminderLabel(
   return isBirthOverdue(type, dueIso, animalType, todayIso) ? BIRTH_QUESTION.question : REMINDER_LABELS[type];
 }
 
-/** The question asked when the job is marked done, if any. */
-export function questionFor(type: ReminderTypeValue, birthOverdue: boolean): ReminderQuestion | undefined {
-  return birthOverdue ? BIRTH_QUESTION : REMINDER_QUESTIONS[type];
+/**
+ * The question asked when the job is marked done, if any. `afterCrossing`: a heat check that
+ * comes from a crossing asks "Is she on heat again?".
+ */
+export function questionFor(type: ReminderTypeValue, birthOverdue: boolean, afterCrossing = false): ReminderQuestion | undefined {
+  if (birthOverdue) return BIRTH_QUESTION;
+  if (type === "HEAT_CHECK" && afterCrossing) return HEAT_AGAIN_QUESTION;
+  return REMINDER_QUESTIONS[type];
 }
 
 /** The event an answer records, or null when it only marks the job done. */

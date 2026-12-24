@@ -45,6 +45,7 @@ async function today() {
   await p.getByRole("main").getByRole("heading", { level: 1 }).waitFor();
   await p.waitForLoadState("networkidle");
 }
+let asked = null; // the last question shown
 async function answer(name, answerLabel, shot) {
   await today();
   const row = p.getByRole("main").locator("section, li").filter({ hasText: name }).filter({ has: p.getByRole("button", { name: /^(Mark as done|Done)$/ }) }).first();
@@ -52,6 +53,7 @@ async function answer(name, answerLabel, shot) {
   const group = p.getByRole("group");
   if (answerLabel) {
     await group.waitFor();
+    asked = await group.getAttribute("aria-label");
     if (shot) await p.screenshot({ path: `${S}/${shot}` });
     await group.getByRole("button", { name: answerLabel, exact: true }).click();
   }
@@ -79,6 +81,7 @@ await add("Heidi", "H01", D("2026-11-30"));
 await show("Heidi", "served 21 days ago", { events: `SERVED@${D("2026-11-30")}`, open: `HEAT_CHECK@${D("2026-12-21")} PENDING, PREGNANCY_CHECK@${D("2026-12-28")} PENDING, BIRTH_DUE@${D("2027-03-17")} PENDING` });
 
 await answer("Heidi", "Yes", "q-heat.png");
+t.check(asked === "Is she on heat again?", "the heat check after a crossing asks: Is she on heat again?", asked);
 await p.screenshot({ path: `${S}/q-heat-done.png`, fullPage: true });
 console.log("     Today shows:", (await p.getByRole("main").locator("li").filter({ hasText: "Heidi" }).first().innerText()).replace(/\n+/g, " | "));
 await show("Heidi", "heat check → Yes", { events: `SERVED@${D("2026-11-30")}, IN_HEAT@${D("2026-12-21")}`, open: `HEAT_CHECK@${D("2026-12-21")} DONE (+event), HEAT_CHECK@${D("2027-01-11")} PENDING` });
@@ -111,10 +114,52 @@ await show("Pearl", "pregnancy check → No", { events: `SERVED@${D("2026-11-20"
 await undo("Pearl");
 await show("Pearl", "Undo after No", { events: `SERVED@${D("2026-11-20")}`, open: `PREGNANCY_CHECK@${D("2026-12-18")} PENDING, BIRTH_DUE@${D("2027-03-07")} PENDING` });
 
+// Not sure: the job stays open and is asked again in 7 days.
 await answer("Pearl", "Not sure");
-await show("Pearl", "pregnancy check → Not sure", { events: `SERVED@${D("2026-11-20")}`, open: `PREGNANCY_CHECK@${D("2026-12-18")} DONE, BIRTH_DUE@${D("2027-03-07")} PENDING` });
+await show("Pearl", "pregnancy check → Not sure: still open", { events: `SERVED@${D("2026-11-20")}`, open: `PREGNANCY_CHECK@${D("2026-12-18")} PENDING, BIRTH_DUE@${D("2027-03-07")} PENDING` });
+const askAgain = async () =>
+  (await db.query(`SELECT to_char(r."snoozedUntil",'YYYY-MM-DD') s FROM "Reminder" r JOIN "Animal" a ON a.id=r."animalId" WHERE a.name='Pearl' AND r.type='PREGNANCY_CHECK'`)).rows[0].s;
+t.check((await askAgain()) === D("2026-12-28"), "Not sure: asked again in 7 days", await askAgain());
+const againText = `We’ll ask you again on ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${D("2026-12-28")}T00:00:00Z`))}`;
+await today();
+const pearlRow = p.getByRole("main").locator("li").filter({ hasText: "Pearl" }).first();
+t.check((await pearlRow.innerText()).includes(againText) && (await pearlRow.getByRole("button", { name: "Undo" }).count()) === 1, `Today: "${againText}", with Undo`, (await pearlRow.innerText()).replace(/\n/g, " / "));
+const pearlId = (await db.query(`SELECT id FROM "Animal" WHERE name='Pearl'`)).rows[0].id;
+await p.goto(`${BASE}/animals/${pearlId}`); await p.waitForLoadState("networkidle");
+const card = p.getByRole("region", { name: "Her next job" });
+t.check((await card.innerText()).includes(againText) && (await card.getByRole("button", { name: "Mark as done" }).count()) === 0, "her page: we'll ask again, no Mark as done", (await card.innerText()).replace(/\n/g, " / "));
+// The next day, it is hidden from Today (and still open).
+await db.query(`UPDATE "Reminder" SET "snoozedUntil" = "snoozedUntil" - interval '1 day' WHERE type='PREGNANCY_CHECK' AND "animalId"=$1`, [pearlId]);
+await today();
+t.check(!(await p.getByRole("main").innerText()).includes("Pearl"), "the days after: hidden from Today until asked again");
+// The day it is asked again: due today, not late.
+await db.query(`UPDATE "Reminder" SET "snoozedUntil" = $2::date WHERE type='PREGNANCY_CHECK' AND "animalId"=$1`, [pearlId, D("2026-12-21")]);
+await today();
+const back = (await p.getByRole("main").locator("li, section").filter({ hasText: "Pearl" }).last().innerText()).replace(/\n/g, " / ");
+t.check(!/late/i.test(back) && !back.includes("ask you again"), "asked again on the day: due, not late", back);
+// Undo straight after Not sure asks now again.
+await answer("Pearl", "Not sure");
 await undo("Pearl");
 await show("Pearl", "Undo after Not sure", { events: `SERVED@${D("2026-11-20")}`, open: `PREGNANCY_CHECK@${D("2026-12-18")} PENDING, BIRTH_DUE@${D("2027-03-07")} PENDING` });
+t.check((await askAgain()) === null, "Undo after Not sure: asked now", await askAgain());
+
+// ---- A heat check from "In heat" (not after a crossing) asks the plain question ----
+{
+  await p.goto(`${BASE}/animals/new`);
+  await p.check("input[name=type][value=PIG]", { force: true });
+  await p.check("input[name=sex][value=FEMALE]", { force: true });
+  await p.fill("#name", "Ivy"); await p.fill("#tagNumber", "I01");
+  await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "2");
+  await p.click("button[type=submit]"); await p.waitForURL("**/animals/c*");
+  const ivy = p.url().split("/animals/")[1];
+  await logEvent(p, ivy, "In heat", D("2026-11-30"));
+  await p.goto(`${BASE}/animals/${ivy}`); await p.waitForLoadState("networkidle");
+  // Not crossed: the heat check is in Her jobs.
+  await p.getByRole("main").locator("li").filter({ hasText: "Check for heat" }).getByRole("button", { name: "Done" }).click();
+  const q = await p.getByRole("group", { name: /\?$/ }).getAttribute("aria-label");
+  t.check(q === "Is she on heat?", "heat check after In heat (no crossing): Is she on heat?", q);
+  await p.getByRole("group", { name: /\?$/ }).getByRole("button", { name: "Cancel" }).click();
+}
 
 // ---- Birth reminder: no question (sow served 111 days ago: get ready for birth was due 4 days ago) ----
 await add("Bessie", "B01", D("2026-09-01"));
@@ -136,6 +181,7 @@ await question.getByRole("button", { name: "Yes", exact: true }).click();
 await question.waitFor({ state: "detached" });
 await p.waitForLoadState("networkidle");
 console.log(`     animal page asked: "${q}"`);
+t.check(q === "Is she on heat again?", "her page asks the same: Is she on heat again?", q);
 await show("Heidi", "animal page heat check → Yes", { events: `SERVED@${D("2026-11-30")}, IN_HEAT@${D("2026-12-21")}`, open: `HEAT_CHECK@${D("2026-12-21")} DONE (+event), HEAT_CHECK@${D("2027-01-11")} PENDING` });
 await undo("Heidi");
 await show("Heidi", "Undo from Today", { events: `SERVED@${D("2026-11-30")}`, open: `HEAT_CHECK@${D("2026-12-21")} PENDING, PREGNANCY_CHECK@${D("2026-12-28")} PENDING, BIRTH_DUE@${D("2027-03-17")} PENDING` });

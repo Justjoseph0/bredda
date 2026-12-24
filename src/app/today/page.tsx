@@ -27,6 +27,8 @@ import {
   reminderLabel,
   serviceDateFor,
   type ReminderTypeValue,
+  answeredToday,
+  askAgainText,
 } from "@/lib/reminders";
 
 export const metadata = { title: "Today · Bredda" };
@@ -91,6 +93,8 @@ async function TodayListImpl() {
         snoozedUntil: true,
         resultEventId: true,
         resultEvent: { select: { type: true } },
+        // A heat check after a crossing asks "Is she on heat again?".
+        sourceEvent: { select: { type: true } },
         animal: {
           select: {
             id: true,
@@ -135,8 +139,10 @@ async function TodayListImpl() {
     .map((r, i) => ({ r, i, at: jobDateOf(r, today) }))
     .sort((a, b) => a.at.localeCompare(b.at) || a.i - b.i)
     .map(({ r }) => r);
+  // "Not yet" / "Not sure" answered today is listed with Undo; on the days after, it is hidden
+  // until it is asked again.
   const answered = [
-    ...reminders.filter(isSnoozed),
+    ...reminders.filter((r) => isSnoozed(r) && answeredToday(r.type, r.snoozedUntil && toIsoDate(r.snoozedUntil), today)),
     ...reminders.filter((r) => r.status === "DONE" && !isOpen(r) && r.completedAt !== null && r.completedAt >= startOfToday),
   ];
   const [first, ...rest] = open;
@@ -249,6 +255,8 @@ type TodayReminder = {
   snoozedUntil: Date | null;
   /** The event the farmer's answer recorded, if any. */
   resultEvent: { type: EventTypeValue } | null;
+  /** The event the job was worked out from ("SERVED": a heat check after a crossing). */
+  sourceEvent: { type: EventTypeValue } | null;
   animal: AnimalRef;
 };
 
@@ -256,13 +264,13 @@ type TodayReminder = {
  * "3 days late", "1 day late" or "Due today", counted from the job's date: for
  * "Has she given birth?" that is her expected birth date.
  */
-function howLate(r: Pick<TodayReminder, "type" | "dueDate" | "animal">, today: string) {
+function howLate(r: Pick<TodayReminder, "type" | "dueDate" | "animal" | "snoozedUntil">, today: string) {
   const l = lateness(today, jobDateOf(r, today));
   return { ...l, late: l.days > 0 };
 }
 
-function jobDateOf(r: Pick<TodayReminder, "type" | "dueDate" | "animal">, today: string): string {
-  return jobDate(r.type, toIsoDate(r.dueDate), r.animal.type, today);
+function jobDateOf(r: Pick<TodayReminder, "type" | "dueDate" | "animal" | "snoozedUntil">, today: string): string {
+  return jobDate(r.type, toIsoDate(r.dueDate), r.animal.type, today, r.snoozedUntil && toIsoDate(r.snoozedUntil));
 }
 
 function labelOf(r: Pick<TodayReminder, "type" | "dueDate" | "animal">, today: string): string {
@@ -316,6 +324,7 @@ function FirstJob({ reminder: r, today }: { reminder: TodayReminder; today: stri
           type={r.type}
           done={false}
           birthOverdue={birthOverdue(r, today)}
+          afterCrossing={r.sourceEvent?.type === "SERVED"}
           birthMin={serviceDateFor(toIsoDate(r.dueDate), r.animal.type)}
           today={today}
           variant="hero"
@@ -367,7 +376,9 @@ function TaskRow({
               ? `Done · recorded “${EVENT_LABELS[r.resultEvent.type]}”`
               : "Done"
             : snoozed
-              ? "Not yet · asking again tomorrow"
+              ? r.type === "PREGNANCY_CHECK" && r.snoozedUntil
+                ? askAgainText(toIsoDate(r.snoozedUntil))
+                : "Not yet · asking again tomorrow"
               : when.text}
         </span>
       </Link>
@@ -376,6 +387,7 @@ function TaskRow({
         type={r.type}
         done={answered}
         birthOverdue={birthOverdue(r, today)}
+        afterCrossing={r.sourceEvent?.type === "SERVED"}
         birthMin={serviceDateFor(toIsoDate(r.dueDate), r.animal.type)}
         today={today}
       />

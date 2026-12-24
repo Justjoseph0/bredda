@@ -20,6 +20,8 @@ type Props = {
   variant?: "hero" | "row";
   /** Show the question at once, with no Done button first and no Cancel (her page's main question). */
   askNow?: boolean;
+  /** A heat check after a crossing: asks "Is she on heat again?". */
+  afterCrossing?: boolean;
 };
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -28,7 +30,7 @@ type Result = { ok: true } | { ok: false; error: string };
  * Done / Undo for one reminder. For heat and pregnancy checks, and for a birth that is
  * overdue, Done first asks a question; some answers record the matching event.
  */
-export function DoneButton({ id, type, done, birthOverdue = false, today, birthMin, variant = "row", askNow = false }: Props) {
+export function DoneButton({ id, type, done, birthOverdue = false, today, birthMin, variant = "row", askNow = false, afterCrossing = false }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(askNow);
   const [pickingDate, setPickingDate] = useState(false);
@@ -36,7 +38,7 @@ export function DoneButton({ id, type, done, birthOverdue = false, today, birthM
   const [chosen, setChosen] = useState<ReminderAnswer | null>(null);
   const [pending, startTransition] = useTransition();
   const hero = variant === "hero";
-  const question = questionFor(type, birthOverdue);
+  const question = questionFor(type, birthOverdue, afterCrossing);
 
   function run(call: () => Promise<Result>) {
     setError(null);

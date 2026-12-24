@@ -40,7 +40,9 @@ import {
 } from "@/lib/breeding";
 import {
   RED_AFTER_DAYS_LATE,
+  askAgainText,
   asksAboutBirth,
+  isWaiting,
   birthDateFor,
   isBirthOverdue,
   jobDate,
@@ -137,7 +139,16 @@ async function AnimalDetailsImpl({
             OR: [{ status: "PENDING" }, { type: "BIRTH_DUE", status: "DONE", resultEventId: null }],
           },
           orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
-          select: { id: true, type: true, dueDate: true, status: true, resultEventId: true, snoozedUntil: true },
+          select: {
+            id: true,
+            type: true,
+            dueDate: true,
+            status: true,
+            resultEventId: true,
+            snoozedUntil: true,
+            // A heat check after a crossing asks "Is she on heat again?".
+            sourceEvent: { select: { type: true } },
+          },
         },
       },
     }),
@@ -170,7 +181,15 @@ async function AnimalDetailsImpl({
     )
     .map((r) => {
       const due = toIsoDate(r.dueDate);
-      return { ...r, due, at: jobDate(r.type, due, animal.type, today) };
+      const waitUntil = r.snoozedUntil && toIsoDate(r.snoozedUntil);
+      return {
+        ...r,
+        due,
+        at: jobDate(r.type, due, animal.type, today, waitUntil),
+        // A pregnancy check answered "Not sure": asked again on `waitUntil`.
+        waitUntil: r.type === "PREGNANCY_CHECK" && waitUntil && isWaiting(waitUntil, today) ? waitUntil : null,
+        afterCrossing: r.sourceEvent?.type === "SERVED",
+      };
     })
     .sort((a, b) => a.at.localeCompare(b.at));
   type Job = (typeof jobs)[number];
@@ -192,7 +211,7 @@ async function AnimalDetailsImpl({
   const mainJob = status && status.status !== "OPEN" ? (birthJob ?? nextJob) : birthJob;
   const otherJobs = jobs.filter((j) => j !== mainJob);
   // A job past its day turns the card red.
-  const nextLate = nextJob !== undefined && lateness(today, nextJob.at).days > 0;
+  const nextLate = nextJob !== undefined && !nextJob.waitUntil && lateness(today, nextJob.at).days > 0;
 
   const due = !status
     ? "MALE"
@@ -216,11 +235,12 @@ async function AnimalDetailsImpl({
       birthOverdue={isBirthOverdue(j.type, j.due, animal.type, today)}
       birthMin={serviceDateFor(j.due, animal.type)}
       today={today}
-      when={reminderWhen(today, j.at).text}
-      late={lateness(today, j.at).days > RED_AFTER_DAYS_LATE}
+      when={j.waitUntil ? askAgainText(j.waitUntil) : reminderWhen(today, j.at).text}
+      late={!j.waitUntil && lateness(today, j.at).days > RED_AFTER_DAYS_LATE}
       detail={j.type === "BIRTH_DUE" ? `Birth expected ${formatDate(birthDateFor(j.due, animal.type))}` : undefined}
       done={false}
-      canComplete={j.due <= today}
+      canComplete={!j.waitUntil && j.due <= today}
+      afterCrossing={j.afterCrossing}
     />
   );
 
@@ -297,11 +317,22 @@ async function AnimalDetailsImpl({
                   <h2 className="mt-1 text-[1.65rem] font-extrabold leading-tight tracking-tight">
                     {reminderLabel(nextJob.type, nextJob.due, animal.type, today)}
                   </h2>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-lg font-bold">
-                    <ClockIcon className="h-5 w-5 shrink-0" />
-                    {whenText(today, nextJob.at)}
-                  </p>
-                  {nextJob.due <= today && (
+                  {nextJob.waitUntil ? (
+                    // Answered "Not sure": asked again in 7 days; Undo asks now.
+                    <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-3">
+                      <p className="flex items-center gap-1.5 text-lg font-bold">
+                        <ClockIcon className="h-5 w-5 shrink-0" />
+                        {askAgainText(nextJob.waitUntil)}
+                      </p>
+                      <DoneButton id={nextJob.id} type={nextJob.type} done variant="hero" />
+                    </div>
+                  ) : (
+                    <p className="mt-0.5 flex items-center gap-1.5 text-lg font-bold">
+                      <ClockIcon className="h-5 w-5 shrink-0" />
+                      {whenText(today, nextJob.at)}
+                    </p>
+                  )}
+                  {!nextJob.waitUntil && nextJob.due <= today && (
                     <div className="mt-3">
                       <DoneButton
                         id={nextJob.id}
@@ -309,6 +340,7 @@ async function AnimalDetailsImpl({
                         done={false}
                         today={today}
                         birthMin={serviceDateFor(nextJob.due, animal.type)}
+                        afterCrossing={nextJob.afterCrossing}
                         variant="hero"
                       />
                     </div>
