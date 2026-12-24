@@ -103,7 +103,7 @@ check((await p.getByRole("button", { name: "In heat", exact: true }).count()) ==
 await p.screenshot({ path: `${S}/list-her-page.png` });
 
 await p.goto(`${BASE}/today`); await p.waitForLoadState("networkidle");
-await p.getByRole("button", { name: /^Show all/ }).click().catch(() => {});
+await p.getByRole("button", { name: /^Show \d+ more$/ }).click().catch(() => {});
 const t = await main.innerText();
 const mamaToday = t.split("\n").filter((l, i, a) => a[i - 1]?.includes("Mama Ngozi") || l.includes("Mama Ngozi")).join(" / ");
 check(t.includes("17 days late") && !t.includes("24 days late"), "Today: 17 days late", mamaToday);

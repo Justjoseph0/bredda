@@ -50,20 +50,22 @@ async function today() {
   await p.goto(`${BASE}/today`);
   await p.getByRole("main").getByRole("heading", { level: 1 }).waitFor();
   await p.waitForLoadState("networkidle"); await p.waitForTimeout(200);
-  await p.getByRole("button", { name: /^Show all/ }).click().catch(() => {});
+  await p.getByRole("button", { name: /^Show \d+ more$/ }).click().catch(() => {});
 }
-/** How many times Today asks "Has she given birth?" about this animal (top block + rows). */
+// A job still to do: a Done button, or "Has she given birth?" asked right there with Yes and Not yet.
+const birthAsked = () => p.getByRole("group", { name: "Has she given birth?" });
+const jobs = () => p.getByRole("main").locator("section[aria-label='Do this first'], li");
+/** How many times Today asks "Has she given birth?" about this animal (top block + rows), with Yes and Not yet right there. */
 async function timesAsked(name) {
-  const blocks = p.getByRole("main").locator("section[aria-label='Do this first'], li").filter({ hasText: name }).filter({ hasText: "Has she given birth?" }).filter({ has: p.getByRole("button", { name: /^(Mark as done|Done)$/ }) });
-  return blocks.count();
+  return jobs().filter({ hasText: name }).filter({ has: birthAsked() }).count();
 }
 function job(name) {
-  return p.getByRole("main").locator("section[aria-label='Do this first'], li").filter({ hasText: name }).filter({ has: p.getByRole("button", { name: /^(Mark as done|Done)$/ }) }).first();
+  return jobs().filter({ hasText: name }).filter({ has: p.getByRole("button", { name: /^(Mark as done|Done|Not yet)$/ }) }).first();
 }
 async function answerBirth(name, answer, date) {
   await today();
-  await job(name).getByRole("button", { name: /^(Mark as done|Done)$/ }).click();
-  await p.getByRole("group").getByRole("button", { name: answer, exact: true }).click();
+  check((await job(name).getByRole("button", { name: /^(Mark as done|Done)$/ }).count()) === 0, `${name}: Yes and Not yet right there, no Done first`);
+  await job(name).getByRole("group").getByRole("button", { name: answer, exact: true }).click();
   if (answer === "Yes") {
     await p.locator("input[type=date]").fill(date);
     await p.getByRole("button", { name: "Save birth" }).click();

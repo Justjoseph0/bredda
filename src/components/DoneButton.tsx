@@ -22,6 +22,8 @@ type Props = {
   askNow?: boolean;
   /** A heat check after a crossing: asks "Is she on heat again?". */
   afterCrossing?: boolean;
+  /** With askNow: leave out the question's words, when the job's own title already asks it (Today). */
+  hideQuestion?: boolean;
 };
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -30,7 +32,7 @@ type Result = { ok: true } | { ok: false; error: string };
  * Done / Undo for one reminder. For heat and pregnancy checks, and for a birth that is
  * overdue, Done first asks a question; some answers record the matching event.
  */
-export function DoneButton({ id, type, done, birthOverdue = false, today, birthMin, variant = "row", askNow = false, afterCrossing = false }: Props) {
+export function DoneButton({ id, type, done, birthOverdue = false, today, birthMin, variant = "row", askNow = false, afterCrossing = false, hideQuestion = false }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(askNow);
   const [pickingDate, setPickingDate] = useState(false);
@@ -82,8 +84,10 @@ export function DoneButton({ id, type, done, birthOverdue = false, today, birthM
   }
 
   const panel = hero ? "w-full" : "w-full basis-full rounded-2xl border-2 border-brand-800 bg-white p-4";
+  // In a list, asked at once: the answers sit under the row, without a box.
+  const inRow = !hero && askNow && hideQuestion;
   const bigButton = (yes: boolean) =>
-    `flex h-16 items-center justify-center rounded-2xl px-2 text-xl font-extrabold leading-tight transition-transform active:scale-[0.97] disabled:opacity-70 ${
+    `flex ${inRow ? "h-14 text-lg" : "h-16 text-xl"} items-center justify-center rounded-2xl px-2 font-extrabold leading-tight transition-transform active:scale-[0.97] disabled:opacity-70 ${
       hero
         ? "bg-white text-ink active:bg-stone-100"
         : yes
@@ -135,9 +139,9 @@ export function DoneButton({ id, type, done, birthOverdue = false, today, birthM
 
   if (asking && question) {
     return (
-      <div role="group" aria-label={question.question} className={panel}>
-        <p className={`font-extrabold ${hero ? "text-2xl" : "text-xl"}`}>{question.question}</p>
-        <div className={`mt-3 grid gap-3 ${question.answers.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+      <div role="group" aria-label={question.question} className={inRow ? "w-full basis-full" : panel}>
+        {!(askNow && hideQuestion) && <p className={`mb-3 font-extrabold ${hero ? "text-2xl" : "text-xl"}`}>{question.question}</p>}
+        <div className={`grid gap-3 ${question.answers.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {question.answers.map(({ answer, label }) => (
             <button
               key={answer}

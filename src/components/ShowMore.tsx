@@ -23,7 +23,7 @@ export function ShowMore({
           onClick={() => setAll(true)}
           className="mt-3 flex h-14 w-full items-center justify-center rounded-2xl border-2 border-line bg-white text-lg font-extrabold text-ink active:bg-stone-100"
         >
-          Show all ({children.length})
+          Show {hidden} more
         </button>
       )}
     </>
