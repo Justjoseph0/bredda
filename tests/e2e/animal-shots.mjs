@@ -2,7 +2,7 @@
 // looking at, not checking: tests/e2e/.output/shot-animal-*.png. "-screen" is what fits on the
 // phone without scrolling; "-full" is the whole page.
 import { chromium } from "playwright";
-import { BASE, OUT, SMALL_PHONE, TODAY, addDays, connectDb, makeEvent, makeJob, newContext, phone, signUp, suite } from "./lib.mjs";
+import { BASE, OUT, SMALL_PHONE, TODAY, addDays, connectDb, makeEvent, makeJob, newContext, phone, signUp, suite, skipAboutYou } from "./lib.mjs";
 
 const { check, done } = suite();
 const db = await connectDb();
@@ -36,7 +36,7 @@ async function addThroughForm({ name, tag, sex = "FEMALE" }) {
   await p.check("input[name=ageMode][value=age]", { force: true });
   await p.fill("#ageYears", "2");
   await p.click("button[type=submit]");
-  await p.waitForURL((u) => u.pathname !== "/animals/new");
+  await skipAboutYou(p);
   const r = await db.query(`SELECT id FROM "Animal" WHERE name=$1 AND "userId"=$2`, [name, userId]);
   return r.rows[0].id;
 }

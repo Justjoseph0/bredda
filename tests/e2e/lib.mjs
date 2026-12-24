@@ -169,6 +169,7 @@ export async function addAnimal(page, db, { name, tag, type = "PIG", sex = "FEMA
   await page.check("input[name=ageMode][value=age]", { force: true });
   await page.fill("#ageYears", years);
   await page.click("button[type=submit]");
+  await skipAboutYou(page);
   // A new female opens on her own page; a male goes back to the list.
   await page.waitForURL(sex === "FEMALE" ? /\/animals\/(?!new)[^/]+$/ : `${BASE}/animals`);
   const r = await db.query(`SELECT id FROM "Animal" WHERE ${name ? "name" : '"tagNumber"'}=$1 ORDER BY "createdAt" DESC LIMIT 1`, [name ?? tag]);
@@ -326,4 +327,16 @@ export async function adminSignIn(page, { sub, email, verified = true }, path = 
   await page.click("#g-continue");
   await page.waitForURL((u) => u.origin === new URL(BASE).origin && !u.pathname.startsWith("/api/"));
   await page.waitForLoadState("networkidle");
+}
+
+/**
+ * After a farmer's first animal, "About you" is asked once. Waits until the animal is saved, then
+ * taps Skip if the question is showing. Call it right after tapping Save on a new animal.
+ */
+export async function skipAboutYou(page) {
+  await page.waitForURL((u) => !u.pathname.endsWith("/animals/new"));
+  if (new URL(page.url()).pathname === "/about-you") {
+    await page.getByRole("button", { name: "Skip" }).click();
+    await page.waitForURL((u) => u.pathname !== "/about-you");
+  }
 }

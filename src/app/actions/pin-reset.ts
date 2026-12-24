@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { normalizeNigerianPhone } from "@/lib/phone";
 import { hashPin, isValidPin } from "@/lib/pin";
-import { NOT_AVAILABLE } from "@/lib/verification";
+import { BLOCKED_MESSAGE, BLOCKED_WHATSAPP_TEXT } from "@/lib/blocked";
+import { NOT_AVAILABLE, supportWhatsAppLink } from "@/lib/verification";
 import { checkPhoneCode, claimCode, codeReply, codeStatus, latestCode, sendPhoneCode } from "@/lib/phone-code";
 import { clientIp } from "@/lib/rate-limit";
 import { createSession } from "@/lib/session";
@@ -34,7 +35,9 @@ async function requestPinResetImpl(_prev: ResetFormState, formData: FormData): P
     return { error: "The two PINs are not the same. Please type them again.", phone: rawPhone };
   }
 
-  const user = await prisma.user.findUnique({ where: { phone }, select: { id: true } });
+  const found = await prisma.user.findUnique({ where: { phone }, select: { id: true, blockedAt: true } });
+  // A blocked account is treated like a number without one: no code is sent.
+  const user = found && !found.blockedAt ? found : null;
   // Hashed either way, so both take the same time.
   const pinHash = await hashPin(pin);
   const sent = await sendPhoneCode({ phone, purpose: "PIN_RESET", pinHash, userId: user?.id ?? null, ghost: !user, ip: await clientIp() });
@@ -77,6 +80,10 @@ async function resetPinImpl(_prev: ResetFormState, formData: FormData): Promise<
   const row = checked.row;
   const userId = row.userId;
   if (!userId) return { step: "code", phone: rawPhone, seconds: 0, expired: true, error: "Please start again." };
+  // Blocked after the code was sent.
+  if ((await prisma.user.findUnique({ where: { id: userId }, select: { blockedAt: true } }))?.blockedAt) {
+    return { error: BLOCKED_MESSAGE, whatsapp: supportWhatsAppLink(BLOCKED_WHATSAPP_TEXT) ?? undefined, phone: rawPhone };
+  }
 
   const used = await prisma.$transaction(async (tx) => {
     // Mark the code used only if nobody used it a moment ago.

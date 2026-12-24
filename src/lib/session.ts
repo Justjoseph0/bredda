@@ -64,10 +64,15 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     select: {
       id: true,
       expiresAt: true,
-      user: { select: { id: true, phone: true, googleEmail: true, reminderSmsEnabled: true } },
+      user: { select: { id: true, phone: true, googleEmail: true, reminderSmsEnabled: true, blockedAt: true } },
     },
   });
   if (!session) return null;
+  // Blocking ends every login; this is the safety net if one is ever left.
+  if (session.user.blockedAt) {
+    await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
+    return null;
+  }
 
   const now = Date.now();
   if (session.expiresAt.getTime() <= now) {
@@ -83,7 +88,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     });
   }
 
-  return { ...session.user, sessionId: session.id };
+  const { blockedAt: _blocked, ...user } = session.user;
+  void _blocked;
+  return { ...user, sessionId: session.id };
 });
 
 /** Same as getCurrentUser, but sends visitors who are not logged in to the login page. */

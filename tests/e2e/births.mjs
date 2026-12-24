@@ -2,7 +2,7 @@
 // Undo, cycle-ended cases, a birth date before the service, and a wrong "Gave birth" deleted from
 // her page. Dates are counted from today (see D in lib.mjs).
 import { chromium } from "playwright";
-import { BASE, OUT, D, dayMonthYear, connectDb, logEvent as logOn, newContext, phone, signUp, suite } from "./lib.mjs";
+import { BASE, OUT, D, dayMonthYear, connectDb, logEvent as logOn, newContext, phone, signUp, suite, skipAboutYou } from "./lib.mjs";
 
 const S = OUT;
 const { check, done } = suite();
@@ -20,7 +20,7 @@ async function add(name, servedOn) {
   await p.fill("#name", name); await p.fill("#tagNumber", `${name.slice(0, 2)}${run}`);
   await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "3");
   // A new female opens on her own page.
-  await p.click("button[type=submit]"); await p.waitForURL("**/animals/c*");
+  await p.click("button[type=submit]"); await skipAboutYou(p); await p.waitForURL("**/animals/c*");
   ids[name] = p.url().split("/animals/")[1];
   await logEvent(name, "Crossed", servedOn);
 }

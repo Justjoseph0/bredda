@@ -8,7 +8,7 @@ import { adminSignOut } from "./actions";
 export const metadata: Metadata = { title: "Admin · Bredda", robots: { index: false, follow: false } };
 
 // Pages not built yet stay out of the menu.
-const READY = new Set<string>(["/admin", "/admin/history"]);
+const READY = new Set<string>(["/admin", "/admin/farmers", "/admin/history"]);
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (

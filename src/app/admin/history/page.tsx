@@ -13,6 +13,13 @@ export const ACTION_LABELS: Record<string, string> = {
   signed_in: "Signed in",
   signed_in_again: "Signed in again (for a risky action)",
   signed_out: "Signed out",
+  viewed_farmer: "Opened a farmer's page",
+  unlocked_pin: "Unlocked a PIN",
+  logged_out_phones: "Logged out a farmer's phones",
+  blocked: "Blocked a farmer",
+  unblocked: "Unblocked a farmer",
+  deleted_account: "Deleted an account",
+  refused_delete: "Tried to delete an account (not allowed)",
 };
 const label = (action: string) => ACTION_LABELS[action] ?? action.replace(/_/g, " ");
 
@@ -47,6 +54,9 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/histo
   });
   const more = rows.length > PER_PAGE;
   const shown = rows.slice(0, PER_PAGE);
+  // Farmers still there get a link to their page; deleted ones keep only their masked label.
+  const ids = [...new Set(shown.map((r) => r.farmerId).filter((x): x is string => !!x))];
+  const still = new Set((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((u) => u.id));
   const query = (extra: Record<string, string>) => {
     const q = new URLSearchParams({ ...(who ? { who } : {}), ...(action ? { action } : {}), ...extra });
     return `/admin/history${q.size ? `?${q}` : ""}`;
@@ -103,7 +113,17 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/histo
                 </p>
                 <p className="min-w-0 break-words text-lg text-ink">
                   {label(r.action)}
-                  {r.farmerLabel && <span className="font-bold"> · {r.farmerLabel}</span>}
+                  {r.farmerLabel &&
+                    (r.farmerId && still.has(r.farmerId) ? (
+                      <>
+                        {" · "}
+                        <Link href={`/admin/farmers/${r.farmerId}`} prefetch={false} className="font-bold text-brand-800 underline decoration-2 underline-offset-4">
+                          {r.farmerLabel}
+                        </Link>
+                      </>
+                    ) : (
+                      <span className="font-bold"> · {r.farmerLabel}</span>
+                    ))}
                   {r.details && <span className="block text-base text-muted">{r.details}</span>}
                 </p>
               </li>

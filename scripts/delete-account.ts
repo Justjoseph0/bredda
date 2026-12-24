@@ -9,6 +9,7 @@ import "dotenv/config";
 import { createInterface } from "node:readline/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { deleteAccountIn, deletionCounts } from "../src/lib/account-delete";
 import { normalizeNigerianPhone } from "../src/lib/phone";
 import { hostOf, isLive } from "./db-target";
 
@@ -42,22 +43,8 @@ async function main() {
 
     // What goes: the account (its animals, breeding records, reminders, logins, phones for reminders
     // and Google sign-ins go with it), and everything saved for its phone number.
-    const mine = user ? { userId: user.id } : { userId: "-" };
-    const byPhone = phone ? { phone } : { phone: "-" };
-    const counts = {
-      animals: await prisma.animal.count({ where: mine }),
-      breedingRecords: await prisma.breedingEvent.count({ where: { animal: mine } }),
-      reminders: await prisma.reminder.count({ where: { animal: mine } }),
-      logins: await prisma.session.count({ where: mine }),
-      phonesForReminders: await prisma.pushSubscription.count({ where: mine }),
-      phoneReminderRecords: await prisma.pushSend.count({ where: mine }),
-      phoneReminderDeliveries: await prisma.pushDelivery.count({ where: mine }),
-      smsRecords: await prisma.smsLog.count({ where: { OR: [mine, byPhone] } }),
-      codeRequests: (await prisma.phoneVerification.count({ where: { OR: [mine, byPhone] } }))
-        + (await prisma.pinResetCode.count({ where: mine }))
-        + (await prisma.signupCode.count({ where: byPhone })),
-      tryCounters: phone ? await prisma.rateLimit.count({ where: { key: { endsWith: `:${phone}` } } }) : 0,
-    };
+    const target = { userId: user?.id ?? null, phone };
+    const counts = await deletionCounts(prisma, target);
 
     console.log(`Database:      ${LIVE ? "LIVE " : "dev "}${hostOf(process.env.DATABASE_URL)}`);
     if (user) {
@@ -91,15 +78,7 @@ async function main() {
       return;
     }
 
-    const deleted = await prisma.$transaction(async (tx) => {
-      const sms = (await tx.smsLog.deleteMany({ where: { OR: [mine, byPhone] } })).count;
-      await tx.phoneVerification.deleteMany({ where: { OR: [mine, byPhone] } });
-      await tx.signupCode.deleteMany({ where: byPhone });
-      if (phone) await tx.rateLimit.deleteMany({ where: { key: { endsWith: `:${phone}` } } });
-      // Everything else belongs to the account and goes with it (onDelete: Cascade).
-      if (user) await tx.user.delete({ where: { id: user.id } });
-      return sms;
-    });
+    const deleted = await prisma.$transaction((tx) => deleteAccountIn(tx, target));
     console.log(`\nDone. ${user ? "The account and everything in it are deleted" : "Deleted what was saved for that number"} (${deleted} SMS records).`);
   } finally {
     await prisma.$disconnect();

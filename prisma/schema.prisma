@@ -26,6 +26,15 @@ model User {
   lockedUntil        DateTime?
   // Daily reminder SMS. The seed\'s test farmer has this off so no real number gets texted.
   reminderSmsEnabled Boolean   @default(true)
+  // Optional, asked once after the first animal is saved (with Skip), and in Settings.
+  name               String?
+  // One of NIGERIAN_STATES (src/lib/states.ts), or "Outside Nigeria".
+  state              String?
+  // When "About you" was shown and answered or skipped, so it is asked only once.
+  profileAskedAt     DateTime?
+  // Blocked by Bredda staff: cannot log in, gets no reminders. Unblocking clears both.
+  blockedAt          DateTime?
+  blockedReason      String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

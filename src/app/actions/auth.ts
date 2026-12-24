@@ -8,7 +8,8 @@ import { hashPin, isValidPin, verifyAgainstDummy, verifyPin } from "@/lib/pin";
 import { checkPhoneCode, claimCode, codeReply, codeStatus, latestCode, sendPhoneCode } from "@/lib/phone-code";
 import { clientIp, hit, minutesLeft, peek } from "@/lib/rate-limit";
 import { createSession, deleteSession } from "@/lib/session";
-import { LIMITS, SIGNUP_CLOSED, inviteCodeMatches, signupMode } from "@/lib/verification";
+import { BLOCKED_MESSAGE, BLOCKED_WHATSAPP_TEXT } from "@/lib/blocked";
+import { LIMITS, SIGNUP_CLOSED, inviteCodeMatches, signupMode, supportWhatsAppLink } from "@/lib/verification";
 import type { CodeFormState } from "@/lib/code-form";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -188,6 +189,9 @@ async function loginImpl(_prev: AuthFormState, formData: FormData): Promise<Auth
     }
     return wrong;
   }
+
+  // Told only after the right PIN, so a number alone never shows it is blocked.
+  if (user.blockedAt) return { error: BLOCKED_MESSAGE, whatsapp: supportWhatsAppLink(BLOCKED_WHATSAPP_TEXT) ?? undefined, phone: rawPhone };
 
   if (user.failedPinAttempts > 0 || user.lockedUntil) {
     await prisma.user.update({

@@ -2,7 +2,7 @@
 // picture steps, Later (again after 3 days, 2 more times at most), Settings, the home-screen app,
 // in-app browsers, reduced motion, a small phone, and that its code loads only when it is due.
 import { chromium, devices } from "playwright";
-import { BASE, OUT, INVITE_CODE, phone as phoneFor, suite } from "./lib.mjs";
+import { BASE, OUT, INVITE_CODE, phone as phoneFor, suite, skipAboutYou } from "./lib.mjs";
 
 const S = OUT;
 const { check: check0, done } = suite();
@@ -111,8 +111,15 @@ async function walk(p, name, expected) {
   await p.check("input[name=type][value=GOAT]", { force: true }); await p.check("input[name=sex][value=FEMALE]", { force: true });
   await p.fill("#name", "Adaeze"); await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "2");
   // A new female opens on her page: the question comes first, never the guide on top of it.
-  await p.click("button[type=submit]"); await p.waitForURL(/\/animals\/(?!new)[^/]+$/);
-  check(await p.getByRole("heading", { name: "When did you cross her?" }).isVisible(), "first animal saved: her page asks when she was crossed");
+  await p.click("button[type=submit]");
+  // "About you" is asked once on the way: never with the guide on top of it.
+  await p.waitForURL("**/about-you**");
+  check(!(await guideShows(p, 2500)), "\"About you\" after the first animal: no install guide on top");
+  await skipAboutYou(p);
+  await p.waitForURL(/\/animals\/(?!new)[^/]+$/);
+  const asks = await p.getByRole("heading", { name: "When did you cross her?" }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  if (!asks) await p.screenshot({ path: `${OUT}/install-her-page.png` });
+  check(asks, "first animal saved: her page asks when she was crossed", p.url());
   check(!(await guideShows(p, 2500)), "her page: no install guide on top of the question");
   await p.goto(`${BASE}/animals`);
   const t0 = Date.now();

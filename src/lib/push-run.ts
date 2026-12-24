@@ -90,7 +90,7 @@ export async function runPushSlot(
   const config = found;
 
   const phones = await prisma.pushSubscription.findMany({
-    where: { session: { expiresAt: { gt: new Date() } }, ...(onlyUserId !== undefined ? { userId: onlyUserId } : {}) },
+    where: { session: { expiresAt: { gt: new Date() } }, user: { blockedAt: null }, ...(onlyUserId !== undefined ? { userId: onlyUserId } : {}) },
     select: { id: true, endpoint: true, p256dh: true, auth: true, userId: true },
   });
   const byFarmer = new Map<string, typeof phones>();

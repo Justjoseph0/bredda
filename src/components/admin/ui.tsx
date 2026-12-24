@@ -22,3 +22,27 @@ export const smallButton =
   "inline-flex h-12 items-center justify-center rounded-2xl bg-action px-5 text-lg font-bold text-paper active:bg-action-press";
 export const smallQuietButton =
   "inline-flex h-12 items-center justify-center rounded-2xl border-2 border-line bg-white px-5 text-lg font-bold text-brand-800 active:bg-brand-50";
+
+export const shortDay = (iso: string, withYear = false) =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" }).format(
+    new Date(`${iso}T00:00:00Z`),
+  );
+
+/** "Today", "Yesterday", "5 days ago", "3 Dec". `since`: when visits started being counted. */
+export function seenText(iso: string | null, today: string, since: string | null): string {
+  if (!iso) return since ? `Not since ${shortDay(since)}` : "Not counted yet";
+  const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${iso}T00:00:00Z`)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 30) return `${days} days ago`;
+  return shortDay(iso, true);
+}
+
+export function Tag({ tone, children }: { tone: "red" | "amber" | "plain"; children: React.ReactNode }) {
+  const tones = {
+    red: "bg-red-100 text-red-900",
+    amber: "bg-accent-100 text-accent-900",
+    plain: "bg-paper-muted text-ink",
+  };
+  return <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${tones[tone]}`}>{children}</span>;
+}

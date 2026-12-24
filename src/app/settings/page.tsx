@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import { saveAboutYou } from "@/app/actions/about-you";
 import { logout } from "@/app/actions/auth";
+import { AboutYouFields } from "@/components/AboutYouFields";
 import { AppShell } from "@/components/AppNav";
 import { SettingsSkeleton } from "@/components/PageLoading";
 import { SunIcon } from "@/components/Icons";
@@ -14,6 +16,7 @@ import { card, errorBox, secondaryButton } from "@/components/styles";
 import { measure } from "@/lib/perf";
 import { googleConfig } from "@/lib/google";
 import { GOOGLE_ADDED, GOOGLE_ALREADY, GOOGLE_PROBLEMS } from "@/lib/google-messages";
+import { prisma } from "@/lib/db";
 import { formatNigerianPhone } from "@/lib/phone";
 import { pushConfig } from "@/lib/push";
 import { requireUser } from "@/lib/session";
@@ -44,6 +47,7 @@ async function SettingsContentImpl() {
   // Reminder texts need a phone number: farmers who use only Google do not get them.
   const sms = termiiReady() && phone !== null;
   const push = pushConfig() !== null;
+  const about = await prisma.user.findUnique({ where: { id: user.id }, select: { name: true, state: true } });
 
   return (
     <div className="space-y-8">
@@ -68,6 +72,17 @@ async function SettingsContentImpl() {
       </section>
 
       <InstallSettings remindersOfferIt={push} />
+
+      <section>
+        <h2 className="mb-3 text-xl font-extrabold tracking-tight">About you</h2>
+        <form action={saveAboutYou} className={`${card} space-y-5 p-5`}>
+          <input type="hidden" name="next" value="/settings?about=saved" />
+          <AboutYouFields name={about?.name ?? null} state={about?.state ?? null} />
+          <SubmitButton pendingLabel="Saving…" className={secondaryButton}>
+            Save
+          </SubmitButton>
+        </form>
+      </section>
 
       <section>
         <h2 className="mb-3 text-xl font-extrabold tracking-tight">Account</h2>
@@ -99,6 +114,13 @@ function SettingsContent() {
 /** What happened after adding Google (?google=...) or a phone number (?phone=added). */
 async function GoogleNotice({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
+  if (params.about === "saved") {
+    return (
+      <p role="status" className="mb-5 rounded-2xl border-2 border-brand-200 bg-brand-50 p-4 text-lg font-medium">
+        Saved.
+      </p>
+    );
+  }
   if (params.phone === "added") {
     return (
       <p role="status" className="mb-5 rounded-2xl border-2 border-brand-200 bg-brand-50 p-4 text-lg font-medium">

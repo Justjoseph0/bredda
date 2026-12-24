@@ -139,7 +139,7 @@ export async function begin(
 export type GoogleOutcome =
   | { to: "today"; newAccount: boolean }
   | { to: "settings"; google: "added" | "taken" | "already" | Problem }
-  | { to: "login"; google: Problem | "no-account" | GoogleLimit };
+  | { to: "login"; google: Problem | "no-account" | "blocked" | GoogleLimit };
 type Problem = "cancelled" | "failed" | "expired" | "unverified" | "off";
 
 type Claims = { iss?: string; aud?: string | string[]; sub?: string; email?: string; email_verified?: boolean | string; nonce?: string; exp?: number; auth_time?: number };
@@ -258,7 +258,8 @@ async function link(userId: string, sub: string, email: string): Promise<GoogleO
 
 /** Log in with Google; a new account only while sign-up is by SMS (or open while developing). */
 async function logIn(sub: string, email: string): Promise<GoogleOutcome> {
-  const existing = await prisma.user.findUnique({ where: { googleSub: sub }, select: { id: true, googleEmail: true } });
+  const existing = await prisma.user.findUnique({ where: { googleSub: sub }, select: { id: true, googleEmail: true, blockedAt: true } });
+  if (existing?.blockedAt) return { to: "login", google: "blocked" };
   if (existing) {
     if (existing.googleEmail !== email) await prisma.user.update({ where: { id: existing.id }, data: { googleEmail: email } });
     await createSession(existing.id);

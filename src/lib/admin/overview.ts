@@ -1,8 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { normalizeNigerianPhone } from "@/lib/phone";
-import { jobState } from "@/lib/push-messages";
-import { jobDate } from "@/lib/reminders";
+import { lateJobs as countLateJobs } from "./jobs";
 import {
   SECOND_WEEK,
   activeNeeds,
@@ -145,7 +144,7 @@ export async function overview(period: PeriodKey, now = new Date()): Promise<Ove
     compared((w) => prisma.breedingEvent.count({ where: { type: "SERVED", animal: { user }, createdAt: within(w) } })),
     compared((w) => prisma.breedingEvent.count({ where: { type: "GAVE_BIRTH", animal: { user }, createdAt: within(w) } })),
     compared((w) => prisma.reminder.count({ where: { status: "DONE", animal: { user }, completedAt: within(w) } })),
-    late(today, notTest),
+    countLateJobs(today, { id: notTest }).then((l) => ({ jobs: l.jobs, farmers: l.byFarmer.size })),
     prisma.pushSubscription.findMany({ where: { userId: notTest }, select: { userId: true } }),
     compared((w) => prisma.pushSubscription.count({ where: { userId: notTest, createdAt: within(w) } })),
   ]);
@@ -169,45 +168,4 @@ export async function overview(period: PeriodKey, now = new Date()): Promise<Ove
     lateJobs,
     phones: { phones: phones.length, farmers: new Set(phones.map((p) => p.userId)).size, added },
   };
-}
-
-/** Jobs late right now: open jobs on the farmer's Today page whose day has passed (same rules). */
-async function late(today: string, notTest: { notIn: string[] } | undefined) {
-  const pending = await prisma.reminder.findMany({
-    where: {
-      dueDate: { lt: dbDate(today) },
-      animal: { user: { id: notTest } },
-      OR: [{ status: "PENDING" }, { type: "BIRTH_DUE", status: "DONE", resultEventId: null }],
-    },
-    select: {
-      id: true,
-      type: true,
-      dueDate: true,
-      status: true,
-      snoozedUntil: true,
-      resultEventId: true,
-      animal: {
-        select: {
-          id: true,
-          userId: true,
-          name: true,
-          tagNumber: true,
-          type: true,
-          breedingEvents: { select: { type: true, date: true, createdAt: true }, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 20 },
-        },
-      },
-    },
-  });
-  const farmers = new Set<string>();
-  let jobs = 0;
-  for (const r of pending) {
-    if (jobState(r, today) !== "open") continue;
-    const due = r.dueDate.toISOString().slice(0, 10);
-    const snoozed = r.snoozedUntil?.toISOString().slice(0, 10) ?? null;
-    if (jobDate(r.type, due, r.animal.type, today, snoozed) < today) {
-      jobs++;
-      farmers.add(r.animal.userId);
-    }
-  }
-  return { jobs, farmers: farmers.size };
 }

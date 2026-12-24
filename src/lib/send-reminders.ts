@@ -40,7 +40,7 @@ export async function sendDueReminders(prisma: PrismaClient, todayIso: string): 
         { OR: [{ status: "PENDING", sentAt: null }, { type: "BIRTH_DUE", status: { in: ["PENDING", "DONE"] }, resultEventId: null }] },
       ],
       // Farmers who log in only with Google have no number to text.
-      animal: { user: { reminderSmsEnabled: true, phone: { not: null } } },
+      animal: { user: { reminderSmsEnabled: true, phone: { not: null }, blockedAt: null } },
     },
     orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
     select: {

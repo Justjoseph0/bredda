@@ -1,7 +1,7 @@
 // Animals list: rows, order, late text, the red rule, 6 rows on screen; days late counted from
 // the birth date; tapping a row opens her page.
 import { chromium } from "playwright";
-import { BASE, OUT, TODAY, D, connectDb, logEvent as logOn, newContext, phone, signUp, suite } from "./lib.mjs";
+import { BASE, OUT, TODAY, D, connectDb, logEvent as logOn, newContext, phone, signUp, suite, skipAboutYou } from "./lib.mjs";
 
 const { check, done } = suite();
 const S = OUT;
@@ -19,7 +19,7 @@ async function add(name, { type = "PIG", sex = "FEMALE" } = {}) {
   await p.fill("#name", name); await p.fill("#tagNumber", `${name.slice(0, 2).toUpperCase()}${run}`);
   await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "3");
   await p.click("button[type=submit]");
-  await p.waitForURL((u) => u.pathname !== "/animals/new");
+  await skipAboutYou(p);
   const r = await db.query(`SELECT id FROM "Animal" WHERE name=$1 ORDER BY "createdAt" DESC LIMIT 1`, [name]);
   ids[name] = r.rows[0].id;
   // A new female opens on her own page; a male goes back to the list.

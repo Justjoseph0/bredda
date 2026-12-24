@@ -1,7 +1,7 @@
 // Heat and pregnancy checks: the Yes / No / Not sure answers and Undo, on Today and on her page,
 // checking the database after each step. Dates are counted from today (see D in lib.mjs).
 import { chromium } from "playwright";
-import { BASE, OUT, D, connectDb, logEvent, newContext, phone, signUp, suite } from "./lib.mjs";
+import { BASE, OUT, D, connectDb, logEvent, newContext, phone, signUp, suite, skipAboutYou } from "./lib.mjs";
 
 const S = OUT;
 const t = suite();
@@ -33,7 +33,7 @@ async function add(name, tag, servedOn) {
   await p.fill("#name", name); await p.fill("#tagNumber", tag);
   await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "2");
   // A new female opens on her own page, which asks when she was crossed.
-  await p.click("button[type=submit]"); await p.waitForURL("**/animals/c*");
+  await p.click("button[type=submit]"); await skipAboutYou(p); await p.waitForURL("**/animals/c*");
   const id = p.url().split("/animals/")[1];
   await logEvent(p, id, "Crossed", servedOn);
   return id;
@@ -150,7 +150,7 @@ t.check((await askAgain()) === null, "Undo after Not sure: asked now", await ask
   await p.check("input[name=sex][value=FEMALE]", { force: true });
   await p.fill("#name", "Ivy"); await p.fill("#tagNumber", "I01");
   await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "2");
-  await p.click("button[type=submit]"); await p.waitForURL("**/animals/c*");
+  await p.click("button[type=submit]"); await skipAboutYou(p); await p.waitForURL("**/animals/c*");
   const ivy = p.url().split("/animals/")[1];
   await logEvent(p, ivy, "In heat", D("2026-11-30"));
   await p.goto(`${BASE}/animals/${ivy}`); await p.waitForLoadState("networkidle");
