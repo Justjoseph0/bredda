@@ -2,6 +2,8 @@
 //   npm run db:deploy:live
 //   npm run pin:reset:live -- 0803 123 4567
 //   npm run account:delete:live -- 0803 123 4567   (or a Google email)
+//   npm run reminder:check:live -- 0803 123 4567 you@gmail.com   (read-only)
+//   npm run push:me:live -- 0803 123 4567       (your own morning reminder; needs LIVE_VAPID_* in .env)
 // Uses LIVE_DATABASE_URL and LIVE_DATABASE_URL_UNPOOLED from .env. The command
 // itself runs with those as DATABASE_URL and DATABASE_URL_UNPOOLED.
 import "dotenv/config";
@@ -9,10 +11,21 @@ import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { databaseKey, hostOf, liveUrls } from "./db-target";
 
-const COMMANDS: Record<string, { what: string; run: (args: string[]) => string[] }> = {
+const COMMANDS: Record<string, { what: string; run: (args: string[]) => string[]; env?: () => Record<string, string> }> = {
   "db:deploy": { what: "apply database migrations", run: () => ["npx", "prisma", "migrate", "deploy"] },
   "pin:reset": { what: "reset a farmer's PIN", run: (args) => ["npx", "tsx", "scripts/reset-pin.ts", ...args] },
   "account:delete": { what: "delete a farmer's account", run: (args) => ["npx", "tsx", "scripts/delete-account.ts", ...args] },
+  "reminder:check": { what: "READ (change nothing) one farmer's reminder details", run: (args) => ["npx", "tsx", "scripts/reminder-check.ts", ...args] },
+  "push:me": {
+    what: "send YOUR OWN morning phone reminder (one account only, asks again before sending)",
+    run: (args) => ["npx", "tsx", "scripts/push-me.ts", ...args],
+    // Live's phone reminder keys, copied from Vercel into .env. The dev ones are never used here.
+    env: () => ({
+      VAPID_PUBLIC_KEY: process.env.LIVE_VAPID_PUBLIC_KEY ?? "",
+      VAPID_PRIVATE_KEY: process.env.LIVE_VAPID_PRIVATE_KEY ?? "",
+      VAPID_SUBJECT: process.env.LIVE_VAPID_SUBJECT ?? "",
+    }),
+  },
 };
 
 function stop(message: string): never {
@@ -55,7 +68,7 @@ async function main() {
   const [bin, ...rest] = command.run(args);
   const result = spawnSync(bin, rest, {
     stdio: "inherit",
-    env: { ...process.env, DATABASE_URL: pooled, DATABASE_URL_UNPOOLED: direct, BREDDA_DB_TARGET: "live" },
+    env: { ...process.env, ...command.env?.(), DATABASE_URL: pooled, DATABASE_URL_UNPOOLED: direct, BREDDA_DB_TARGET: "live" },
   });
   process.exit(result.status ?? 1);
 }

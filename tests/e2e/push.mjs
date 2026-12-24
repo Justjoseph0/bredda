@@ -567,6 +567,65 @@ async function switchLook(page) {
   await P.ctx.close();
 }
 
+// =============================================================================================
+// 6. scripts/push-me.ts: your own morning reminder, one account only, never anyone else
+// =============================================================================================
+{
+  const { spawnSync } = await import("node:child_process");
+  const ROOT = new URL("../../", import.meta.url).pathname;
+  /** Runs the script as a farmer would, typing `typed` at its question. */
+  const pushMe = (who, typed = "send\n") => {
+    const r = spawnSync("npx", ["tsx", "scripts/push-me.ts", who], {
+      cwd: ROOT,
+      input: typed,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        DATABASE_URL: process.env.E2E_DATABASE_URL,
+        DATABASE_URL_UNPOOLED: process.env.E2E_DATABASE_URL,
+        VAPID_PUBLIC_KEY: process.env.E2E_VAPID_PUBLIC_KEY,
+        VAPID_PRIVATE_KEY: process.env.E2E_VAPID_PRIVATE_KEY,
+        VAPID_SUBJECT: "https://bredda.test",
+        PUSH_TEST_ORIGIN: process.env.E2E_PUSH_TEST_ORIGIN,
+        BREDDA_DB_TARGET: "",
+      },
+    });
+    return `${r.stdout}${r.stderr}`;
+  };
+  const T = lagosToday();
+  const me = await farmer();
+  await makeJob(db, await makeAnimal(db, me.userId, { name: "Tall_pig" }), "HEAT_CHECK", T);
+  const other = await farmer(); // also has a job due today and a phone: must get nothing
+  await makeJob(db, await makeAnimal(db, other.userId, { name: "Other" }), "HEAT_CHECK", T);
+  const idle = await farmer(); // a phone, but no job
+  await makeAnimal(db, idle.userId, { name: "Quiet" });
+  const meNumber = (await db.query(`SELECT phone FROM "User" WHERE id=$1`, [me.userId])).rows[0].phone;
+  const idleNumber = (await db.query(`SELECT phone FROM "User" WHERE id=$1`, [idle.userId])).rows[0].phone;
+  const local = (e) => `0${e.slice(4)}`;
+
+  await clearPush();
+  let out = pushMe(local(meNumber), "no\n");
+  check(out.includes("Job due:  yes") && out.includes("Check Tall_pig for heat today"), "push:me shows the job due", out);
+  check(out.includes("1 registered, 1 with a valid login") && out.includes("morning reminder not sent yet"), "push:me shows devices and today's state", out);
+  check(out.includes("NOT SENT: you did not type send") && (await pushMessages()).length === 0, "push:me: nothing sent without typing send");
+  check(!/BEGIN|PRIVATE|VAPID_PRIVATE_KEY=|127\.0\.0\.1:\d+\/push|https:\/\/127/.test(out) && !out.includes(process.env.E2E_VAPID_PRIVATE_KEY) && !out.includes(process.env.E2E_VAPID_PUBLIC_KEY), "push:me prints no keys or push addresses");
+
+  out = pushMe(local(meNumber));
+  check(out.includes("Sent to 1 device(s)"), "push:me sends after typing send", out.split("\n").slice(-4).join(" / "));
+  check((await inbox(me.phone)).map((m) => m.data.body).join() === "Check Tall_pig for heat today", "my phone got the 7am message", (await inbox(me.phone)).map((m) => m.data.body));
+  check((await inbox(other.phone)).length === 0 && (await sendsFor(other.userId)).length === 0, "the other farmer got nothing and has no record");
+  check((await pushMessages()).length === 1, "exactly one message went out in all", (await pushMessages()).length);
+
+  out = pushMe(local(meNumber));
+  check(out.includes("ALREADY SENT") && out.includes("NOT SENT: today's morning reminder was already sent") && (await pushMessages()).length === 1, "push:me twice: says already sent, sends nothing");
+  out = pushMe(local(idleNumber));
+  check(out.includes("NOT SENT: you have no job due") && (await pushMessages()).length === 1, "push:me with no job: says why, sends nothing", out.split("\n").slice(-2).join(" / "));
+
+  // The 6pm reminder still comes.
+  await runCron(BASE, "push-evening");
+  check((await inbox(me.phone)).some((m) => m.data.body === "Did you check Tall_pig today?"), "6pm reminder still comes after push:me", (await inbox(me.phone)).map((m) => m.data.body));
+}
+
 await b.close();
 await db.end();
 done();

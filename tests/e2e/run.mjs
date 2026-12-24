@@ -282,6 +282,10 @@ for (const mode of ["sms", "termii", "invite", "closed"]) {
         E2E_DATABASE_URL: DB_URL,
         E2E_SERVER_LOG: log,
         E2E_CRON_SECRET: SHARED.CRON_SECRET,
+        // For scripts/push-me.ts, run by the push suite against the fake push service.
+        E2E_VAPID_PUBLIC_KEY: SHARED.VAPID_PUBLIC_KEY,
+        E2E_VAPID_PRIVATE_KEY: SHARED.VAPID_PRIVATE_KEY,
+        E2E_PUSH_TEST_ORIGIN: SHARED.PUSH_TEST_ORIGIN,
         NODE_EXTRA_CA_CERTS: SHARED.NODE_EXTRA_CA_CERTS,
         E2E_MONDAY_DAYS: String(daysTo(1)),
         E2E_SUNDAY_DAYS: String(daysTo(0)),
