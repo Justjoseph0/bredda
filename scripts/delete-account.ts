@@ -51,6 +51,7 @@ async function main() {
       logins: await prisma.session.count({ where: mine }),
       phonesForReminders: await prisma.pushSubscription.count({ where: mine }),
       phoneReminderRecords: await prisma.pushSend.count({ where: mine }),
+      phoneReminderDeliveries: await prisma.pushDelivery.count({ where: mine }),
       smsRecords: await prisma.smsLog.count({ where: { OR: [mine, byPhone] } }),
       codeRequests: (await prisma.phoneVerification.count({ where: { OR: [mine, byPhone] } }))
         + (await prisma.pinResetCode.count({ where: mine }))

@@ -17,8 +17,6 @@ export type PushRunSummary = {
   phonesFailed: number;
 };
 
-/** How long a push service keeps a message for a phone that is off. */
-const TTL_SECONDS: Record<PushSlotValue, number> = { MORNING: 6 * 3600, EVENING: 3 * 3600 };
 const CONCURRENCY = 5;
 
 const jobAnimal = {
@@ -134,7 +132,7 @@ export async function runPushSlot(
       }
 
       const payload = { title: message.title, body: message.body, url: message.url, tag: `bredda-${todayIso}-${slot.toLowerCase()}` };
-      const results = await Promise.all(farmerPhones.map((p) => sendToPhone(prisma, config, p, payload, TTL_SECONDS[slot])));
+      const results = await Promise.all(farmerPhones.map((p) => sendToPhone(prisma, config, p, payload, slot)));
       const sent = results.filter((r) => r === "sent").length;
       summary.phonesSent += sent;
       summary.phonesGone += results.filter((r) => r === "gone").length;
@@ -157,10 +155,10 @@ export async function runPushSlot(
   return summary;
 }
 
-/** Old message records are only kept for a while, to look into problems. */
+/** Old message records (what was sent, and when each phone showed it) are kept 60 days, to look into problems. */
 export async function deleteOldPushSends(prisma: PrismaClient): Promise<number> {
-  const { count } = await prisma.pushSend.deleteMany({
-    where: { createdAt: { lt: new Date(Date.now() - 60 * 24 * 3600_000) } },
-  });
-  return count;
+  const before = new Date(Date.now() - 60 * 24 * 3600_000);
+  const sends = await prisma.pushSend.deleteMany({ where: { createdAt: { lt: before } } });
+  const deliveries = await prisma.pushDelivery.deleteMany({ where: { sentAt: { lt: before } } });
+  return sends.count + deliveries.count;
 }

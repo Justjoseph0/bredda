@@ -89,7 +89,7 @@ async function sendTestImpl(): Promise<PushResult> {
   if (!config) return { ok: false, error: "Phone reminders are not ready yet." };
   const phones = await prisma.pushSubscription.findMany({
     where: { sessionId: user.sessionId },
-    select: { id: true, endpoint: true, p256dh: true, auth: true },
+    select: { id: true, userId: true, endpoint: true, p256dh: true, auth: true },
   });
   if (phones.length === 0) return { ok: false, error: "Reminders are off on this phone. Turn them on first." };
   if ((await hit(prisma, `push-test:${user.id}`, "hour")) > TESTS_PER_HOUR) {
@@ -101,7 +101,7 @@ async function sendTestImpl(): Promise<PushResult> {
     url: "/today",
     tag: "bredda-test",
   };
-  const results = await Promise.all(phones.map((p) => sendToPhone(prisma, config, p, payload, 3600)));
+  const results = await Promise.all(phones.map((p) => sendToPhone(prisma, config, p, payload, "TEST")));
   if (results.includes("sent")) return { ok: true };
   if (results.every((r) => r === "gone")) {
     return { ok: false, error: "This phone stopped taking reminders. Turn them on again." };

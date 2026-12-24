@@ -57,6 +57,16 @@ async function inbox(phoneRec) {
   const all = await pushMessages();
   return all.filter((m) => m.path === phoneRec.path).map((m) => ({ ...m, data: openPush(phoneRec.keys, m.body) }));
 }
+/** What the push service should be told to keep a message for: until midnight in Lagos. */
+function secondsLeftToday() {
+  const now = Date.now();
+  const lagos = new Date(now + 3600_000);
+  return Math.floor((Date.UTC(lagos.getUTCFullYear(), lagos.getUTCMonth(), lagos.getUTCDate() + 1) - 3600_000 - now) / 1000);
+}
+/** Kept until the end of the day in Lagos, high urgency: the settings of every Bredda message. */
+const likeEveryMessage = (m) => Math.abs(Number(m?.ttl) - secondsLeftToday()) <= 120 && m?.urgency === "high";
+const deliveriesFor = async (userId) =>
+  (await db.query(`SELECT d.kind, d.result, d."phoneId", d."shownAt", d."tokenHash" FROM "PushDelivery" d WHERE d."userId"=$1 ORDER BY d."sentAt"`, [userId])).rows;
 const sendsFor = async (userId) =>
   (await db.query(`SELECT to_char(date,'YYYY-MM-DD') d, slot, body FROM "PushSend" WHERE "userId"=$1 ORDER BY "createdAt"`, [userId])).rows;
 
@@ -132,7 +142,10 @@ async function farmer() {
   const m1 = await one(f1);
   check(m1?.data.body === "Check Rosie for heat today", "7am, one heat check: the name she was saved with", m1?.data);
   check(m1?.data.title === "Bredda" && m1?.data.url === `/animals/${rosie}`, "one animal: tapping opens her page", m1?.data);
-  check(m1?.ttl === "21600" && m1?.encoding === "aes128gcm" && m1?.vapid, "morning: kept 6 hours at most, encrypted, signed", { ttl: m1?.ttl, encoding: m1?.encoding, vapid: m1?.vapid });
+  check(likeEveryMessage(m1) && m1?.encoding === "aes128gcm" && m1?.vapid, "morning: kept until midnight in Lagos, high urgency, encrypted, signed", { ttl: m1?.ttl, expected: secondsLeftToday(), urgency: m1?.urgency, encoding: m1?.encoding, vapid: m1?.vapid });
+  check(/^[a-f0-9]{32}$/.test(m1?.data.shown ?? ""), "the message carries its own token for \"shown\"", m1?.data);
+  const d1 = await deliveriesFor(f1.userId);
+  check(d1.length === 1 && d1[0].kind === "MORNING" && d1[0].result === "SENT" && d1[0].phoneId === f1.phone.phoneId && d1[0].shownAt === null && d1[0].tokenHash !== m1?.data.shown, "recorded: morning, sent to her phone, not shown yet (only the token's hash kept)", d1);
   check((await one(f2))?.data.body === "Check if Pig 014 is pregnant today", "no name: the kind and tag", (await one(f2))?.data.body);
   check((await one(f3))?.data.body === "Get ready, Ada is due in 7 days", "birth coming: the real number of days", (await one(f3))?.data.body);
   check((await one(f4))?.data.body === "Has Bisi given birth?", "birth overdue: has she given birth", (await one(f4))?.data.body);
@@ -160,7 +173,7 @@ async function farmer() {
   check(eve.status === 200, "evening job ran", eve.body);
   const e1 = await one(f1);
   check(e1?.data.body === "Did you check Rosie today?" && e1?.data.url === `/animals/${rosie}`, "6pm, one job not answered: \"Did you check Rosie today?\"", e1?.data);
-  check(e1?.ttl === "10800", "evening: kept 3 hours at most", e1?.ttl);
+  check(likeEveryMessage(e1), "evening: kept until midnight in Lagos, high urgency", { ttl: e1?.ttl, expected: secondsLeftToday(), urgency: e1?.urgency });
   check((await one(f5))?.data.body === "2 jobs are still waiting", "6pm, two jobs: \"2 jobs are still waiting\"", (await one(f5))?.data.body);
   check((await one(f6))?.data.body === "Did you check Nneka today?", "6pm counts only jobs due today (not yesterday's)", (await one(f6))?.data.body);
   check((await inbox(f2.phone)).length === 0, "6pm: the job was answered, so nothing");
@@ -250,6 +263,8 @@ async function farmer() {
   check(!has(nearlyDead), "a phone that failed 5 times in a row: removed");
   const sent = (await db.query(`SELECT "phonesSent", "phonesFailed" FROM "PushSend" WHERE "userId"=$1`, [f.userId])).rows[0];
   check(sent?.phonesSent === 1 && sent?.phonesFailed === 3, "the record says 1 phone got it, 3 did not", sent);
+  const results = (await deliveriesFor(f.userId)).map((d) => `${d.result}${d.phoneId ? "" : " (phone removed)"}`).sort().join(", ");
+  check(results === "FAILED, FAILED (phone removed), GONE (phone removed), SENT", "each phone's answer recorded; removed phones keep their record", results);
 }
 
 // =============================================================================================
@@ -384,6 +399,11 @@ async function switchLook(page) {
   await p.getByText("Sent. It should arrive in a few seconds.").waitFor();
   const test = (await pushMessages()).filter((m) => m.path === P.path).map((m) => openPush(P.keys, m.body));
   check(test.length === 1 && test[0].body === "This is a test. Reminders are on for this phone.", "Send me a test: it comes to this phone", test);
+  const testRaw = (await pushMessages()).filter((m) => m.path === P.path)[0];
+  check(likeEveryMessage(testRaw), "Send me a test: the same settings as the real reminders", { ttl: testRaw?.ttl, expected: secondsLeftToday(), urgency: testRaw?.urgency });
+  const lastSent = (await db.query(`SELECT extract(epoch FROM (now() AT TIME ZONE 'UTC') - "lastSentAt") AS age FROM "PushSubscription" WHERE endpoint=$1`, [P.endpoint])).rows[0]?.age;
+  check(lastSent !== null && lastSent !== undefined && Math.abs(Number(lastSent)) < 60, "Send me a test: this phone's \"last sent\" is updated (seconds ago)", lastSent);
+  check((await deliveriesFor(u1)).some((d) => d.kind === "TEST" && d.result === "SENT"), "Send me a test: recorded as a test");
   await shot(p, "push-settings-on-pixel7");
   const onLook = await switchLook(p);
   check(onLook.knobRight && onLook.colour === "on", "switch On looks on: knob on the right, dark red", onLook);
@@ -426,6 +446,55 @@ async function switchLook(page) {
         "the phone shows the message, with the animal's page as its link",
         shown,
       );
+
+      // "Shown": the worker sends the message's token back after showing it.
+      const { createHash, randomBytes } = await import("node:crypto");
+      const phoneRow = (await db.query(`SELECT id FROM "PushSubscription" WHERE endpoint=$1`, [P.endpoint])).rows[0].id;
+      const record = async (kind) => {
+        const token = randomBytes(16).toString("hex");
+        const id = `e2e_delivery_${randomBytes(6).toString("hex")}`;
+        await db.query(`INSERT INTO "PushDelivery" (id, "tokenHash", "userId", "phoneId", kind, result) VALUES ($1, $2, $3, $4, $5, 'SENT')`, [id, createHash("sha256").update(token).digest("hex"), u1, phoneRow, kind]);
+        return { id, token, shownAt: async () => (await db.query(`SELECT "shownAt" FROM "PushDelivery" WHERE id=$1`, [id])).rows[0].shownAt };
+      };
+      const tags = async () => p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((x) => x.tag));
+      const morning = await record("MORNING");
+      await cdp.send("ServiceWorker.deliverPushMessage", {
+        origin: BASE,
+        registrationId: id,
+        data: JSON.stringify({ title: "Bredda", body: "Check Rosie for heat today", url: "/today", tag: "bredda-e2e-shown", shown: morning.token }),
+      });
+      let at = null;
+      for (let i = 0; i < 20 && !at; i++) { await p.waitForTimeout(250); at = await morning.shownAt(); }
+      check((await tags()).includes("bredda-e2e-shown") && at !== null, "shown on the phone: the record says when", { at, tags: await tags() });
+
+      // No network when it arrives: still shown, just not recorded.
+      const offline = await record("EVENING");
+      await P.ctx.setOffline(true);
+      await cdp.send("ServiceWorker.deliverPushMessage", {
+        origin: BASE,
+        registrationId: id,
+        data: JSON.stringify({ title: "Bredda", body: "Did you check Rosie today?", url: "/today", tag: "bredda-e2e-offline", shown: offline.token }),
+      });
+      await p.waitForTimeout(1500);
+      const offlineTags = await tags();
+      await P.ctx.setOffline(false);
+      await p.waitForTimeout(500);
+      check(offlineTags.includes("bredda-e2e-offline") && (await offline.shownAt()) === null, "saving \"shown\" fails (offline): the notification still shows", { tags: offlineTags, shownAt: await offline.shownAt() });
+
+      // Nobody can mark a message without its token, and nothing is ever read back.
+      const other = await record("MORNING");
+      const post = (body) => fetch(`${BASE}/api/push/shown`, { method: "POST", headers: { "content-type": "application/json" }, body });
+      const answers = [];
+      for (const body of [JSON.stringify({ token: randomBytes(16).toString("hex") }), JSON.stringify({ token: createHash("sha256").update(other.token).digest("hex") }), "not json", JSON.stringify({ token: other.id })]) {
+        const r = await post(body);
+        answers.push(`${r.status}:${(await r.text()).length}`);
+      }
+      check(answers.every((a) => a === "204:0") && (await other.shownAt()) === null, "a guessed token, the stored hash or junk: nothing marked, nothing told", answers);
+      const right = await post(JSON.stringify({ token: other.token }));
+      check(right.status === 204 && (await right.text()) === "" && (await other.shownAt()) !== null, "the right token: marked, and the answer is the same empty 204");
+      const firstAt = await other.shownAt();
+      await post(JSON.stringify({ token: other.token }));
+      check(String(await other.shownAt()) === String(firstAt), "sent again: the first \"shown\" time is kept");
     } else check(false, "service worker found for the message test");
   }
 
@@ -637,6 +706,25 @@ async function switchLook(page) {
   // The 6pm reminder still comes.
   await runCron(BASE, "push-evening");
   check((await inbox(me.phone)).some((m) => m.data.body === "Did you check Tall_pig today?"), "6pm reminder still comes after push:me", (await inbox(me.phone)).map((m) => m.data.body));
+}
+
+// =============================================================================================
+// 8. reminder:check shows each message's "sent" and "shown" times, per phone
+// =============================================================================================
+{
+  const { spawnSync } = await import("node:child_process");
+  const ROOT = new URL("../../", import.meta.url).pathname;
+  const r = spawnSync("npx", ["tsx", "scripts/reminder-check.ts", ...phone("141").split(" ")], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL, DATABASE_URL_UNPOOLED: process.env.E2E_DATABASE_URL, BREDDA_DB_TARGET: "" },
+  });
+  const out = `${r.stdout}${r.stderr}`;
+  const lines = out.split("\n").filter((l) => /^\s+(MORNING|EVENING|TEST)\s/.test(l));
+  check(lines.some((l) => /MORNING .*sent .*\(accepted\); shown \d/.test(l)), "reminder:check: a message shown, with its time", lines);
+  check(lines.some((l) => /EVENING .*sent .*\(accepted\); NOT shown/.test(l)), "reminder:check: a message not shown says so", lines);
+  check(lines.some((l) => /TEST .*sent .*\(accepted\)/.test(l)), "reminder:check: the test is listed too", lines);
+  check(!/https?:\/\/127|\/push\/|tokenHash|[a-f0-9]{64}/.test(out), "reminder:check prints no push address or token", out.slice(0, 200));
 }
 
 await b.close();

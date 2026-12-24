@@ -36,5 +36,9 @@ export function startFakePush(port, tls) {
       res.end();
     });
   });
+  // Keep idle connections open: the push suite runs scripts with spawnSync, which freezes the test
+  // for longer than Node's 5 s default, and its next request would reuse a socket closed meanwhile
+  // (ECONNRESET).
+  server.keepAliveTimeout = 10 * 60_000;
   return new Promise((resolve) => server.listen(port, "127.0.0.1", () => resolve(server)));
 }

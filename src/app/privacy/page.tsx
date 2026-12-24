@@ -62,7 +62,8 @@ async function PrivacyText() {
         <li>Your animals, their breeding records and the reminders made from them.</li>
         <li>
           For phone reminders: the address your phone&rsquo;s notification service gives Bredda, and your
-          phone&rsquo;s browser name, for each phone that gets them.
+          phone&rsquo;s browser name, for each phone that gets them. And a record of each reminder sent: its
+          words, when it was sent to each phone and when that phone showed it, kept for 60 days.
         </li>
         <li>
           {texts
