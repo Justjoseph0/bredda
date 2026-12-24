@@ -1,5 +1,5 @@
 // Sends ONE message you write to the iPhone on YOUR account, the way the 7am reminder is sent
-// (title "Bredda", the morning TTL, the same urgency, shown by the same service worker).
+// (title "Bredda", kept until midnight in Lagos, high urgency, shown by the same service worker).
 //   npm run push:text -- 0803 123 4567 Check on JJ          (dev database, VAPID_* from .env)
 //   npm run push:text:live -- 0803 123 4567 Check on JJ     (live: type "live", then "send"; LIVE_VAPID_* from .env)
 //   ... -- 0803 123 4567 --phone a1b2c3 Check on JJ         (only if your account has more than one iPhone)
@@ -13,7 +13,6 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { normalizeNigerianPhone } from "../src/lib/phone";
 import { deliver, pushConfig } from "../src/lib/push";
-import { TTL_SECONDS } from "../src/lib/push-run";
 import { hostOf, isLive } from "./db-target";
 
 const LIVE = process.env.BREDDA_DB_TARGET === "live";
@@ -124,15 +123,15 @@ async function main() {
 
     const payload = { title: "Bredda", body: text, url: "/today", tag: `bredda-message-${now.getTime()}` };
     console.log(`\nTo:       iPhone ${short(target.id)} only`);
-    console.log(`Message:  "${payload.title}: ${payload.body}" (kept by Apple for ${TTL_SECONDS.MORNING / 3600} hours, like the 7am reminder)`);
+    console.log(`Message:  "${payload.title}: ${payload.body}" (kept by Apple until midnight in Lagos, like the 7am reminder)`);
     console.log("Not saved as today's morning or evening reminder: those still come as usual.");
     if ((await ask('\nType "send" to send it: ')) !== "send") stop("you did not type send.");
 
     try {
-      const answer = await deliver(config, target, payload, TTL_SECONDS.MORNING);
+      const answer = await deliver(config, target, payload);
       const id = answer.headers?.["apns-id"];
       console.log(`\nApple answered: ${answer.statusCode} (accepted)${id ? `, apns-id ${id}` : ""}.`);
-      console.log("Accepted means Apple will deliver it when the iPhone is reachable, within the time above.");
+      console.log("Accepted means Apple will deliver it when the iPhone is reachable, until midnight in Lagos.");
     } catch (e) {
       const err = e as { statusCode?: number; body?: string; message?: string };
       if (err.statusCode) {

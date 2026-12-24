@@ -29,14 +29,15 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  sessions      Session[]
-  animals       Animal[]
-  smsLogs       SmsLog[]
-  pinResetCodes PinResetCode[]
-  phoneCodes    PhoneVerification[]
-  pushPhones    PushSubscription[]
-  pushSends     PushSend[]
-  googleLogins  GoogleLogin[]
+  sessions       Session[]
+  animals        Animal[]
+  smsLogs        SmsLog[]
+  pinResetCodes  PinResetCode[]
+  phoneCodes     PhoneVerification[]
+  pushPhones     PushSubscription[]
+  pushSends      PushSend[]
+  pushDeliveries PushDelivery[]
+  googleLogins   GoogleLogin[]
 }
 
 model Session {
@@ -330,21 +331,22 @@ model RateLimit {
 // in: logging out deletes the session, and with it the phone, so nothing more is sent there.
 // The same phone used by another farmer is moved to them (endpoint is unique).
 model PushSubscription {
-  id         String    @id @default(cuid())
+  id         String         @id @default(cuid())
   userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   sessionId  String
-  session    Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session    Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   // The push service's address for this phone, and its keys for encrypting messages.
-  endpoint   String    @unique
+  endpoint   String         @unique
   p256dh     String
   auth       String
   userAgent  String?
   // Sends that failed in a row. The phone is removed after 5, or at once when the push
   // service says it is gone.
-  failures   Int       @default(0)
+  failures   Int            @default(0)
   lastSentAt DateTime?
-  createdAt  DateTime  @default(now())
+  createdAt  DateTime       @default(now())
+  deliveries PushDelivery[]
 
   @@index([userId])
   @@index([sessionId])
@@ -374,4 +376,39 @@ model PushSend {
 
   @@unique([userId, date, slot])
   @@index([createdAt])
+}
+
+// One message to one phone (a morning or evening reminder, or "Send me a test"): when it was
+// handed to the push service and when the phone really showed it. The message carries a random
+// token; the phone's service worker sends it back after showing the notification. Only the
+// token's hash is kept, so the record can only be marked by the phone that got the message.
+// Kept 60 days, like PushSend.
+model PushDelivery {
+  id        String            @id @default(cuid())
+  tokenHash String            @unique
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phoneId   String?
+  phone     PushSubscription? @relation(fields: [phoneId], references: [id], onDelete: SetNull)
+  kind      PushKind
+  // What the push service said: SENT (accepted), GONE (phone removed) or FAILED.
+  result    PushResult?
+  sentAt    DateTime          @default(now())
+  shownAt   DateTime?
+
+  @@index([userId, sentAt])
+  @@index([phoneId, sentAt])
+  @@index([sentAt])
+}
+
+enum PushKind {
+  MORNING
+  EVENING
+  TEST
+}
+
+enum PushResult {
+  SENT
+  GONE
+  FAILED
 }

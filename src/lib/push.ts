@@ -1,6 +1,7 @@
 // Sends phone reminders through the phones' own push services (Google for Android, Apple for
 // iPhone), with the free web-push library. No paid service. Relative imports only, so the
 // daily jobs can be run from a script too.
+import { createHash, randomBytes } from "node:crypto";
 import webpush from "web-push";
 import type { PrismaClient } from "../generated/prisma/client";
 
@@ -44,53 +45,89 @@ export type PushPayload = { title: string; body: string; url: string; tag: strin
 
 export type PhoneResult = "sent" | "gone" | "failed";
 
+export type PushKindValue = "MORNING" | "EVENING" | "TEST";
+
 /** A phone is removed after this many failed sends in a row. */
 const MAX_FAILURES = 5;
 
 /**
- * Sends one message to one phone and keeps the phone list tidy: a phone the push service says
- * is gone is removed at once, one that keeps failing after 5 tries. Never throws.
- *
- * `ttlSeconds`: how long the push service keeps it for a phone that is off. After that it is
- * dropped, so a 7am reminder never arrives at night.
+ * How long the push service keeps a message for a phone that is off, asleep or offline: until
+ * the end of the day in Nigeria (UTC+1, no summer time). A phone that comes online later that day
+ * still gets the day's reminder; one that comes online the next day does not.
  */
+export function secondsLeftToday(now: Date = new Date()): number {
+  const lagos = new Date(now.getTime() + 3600_000);
+  const midnight = Date.UTC(lagos.getUTCFullYear(), lagos.getUTCMonth(), lagos.getUTCDate() + 1) - 3600_000;
+  return Math.max(60, Math.floor((midnight - now.getTime()) / 1000));
+}
+
+/** The token a message carries so the phone can say it showed it. Only its hash is stored. */
+export const shownTokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
+export const SHOWN_TOKEN = /^[a-f0-9]{32}$/;
+
 /**
- * Hands one message to the phone's push service, with the options every Bredda reminder uses.
+ * Hands one message to the phone's push service, the same way for every Bredda message
+ * (reminders, tests, scripts): kept until the end of the day in Lagos, high urgency.
  * Returns the push service's answer; throws (with statusCode) when it refuses.
  */
 export function deliver(
   config: PushConfig,
   phone: { endpoint: string; p256dh: string; auth: string },
-  payload: PushPayload,
-  ttlSeconds: number,
+  payload: PushPayload & { shown?: string },
 ) {
   return webpush.sendNotification(
     { endpoint: phone.endpoint, keys: { p256dh: phone.p256dh, auth: phone.auth } },
     JSON.stringify(payload),
     {
       vapidDetails: { subject: config.subject, publicKey: config.publicKey, privateKey: config.privateKey },
-      TTL: ttlSeconds,
-      urgency: "normal",
+      TTL: secondsLeftToday(),
+      urgency: "high",
       timeout: 10_000,
     },
   );
 }
 
+/**
+ * Sends one message to one phone with deliver(). Records the send (PushDelivery) with a token
+ * the phone sends back once it has shown it; if recording fails, the message is still sent.
+ * Keeps the phone list tidy: a phone the push service says is gone is removed at once, one that
+ * keeps failing after 5 tries. Never throws.
+ */
 export async function sendToPhone(
   prisma: PrismaClient,
   config: PushConfig,
-  phone: { id: string; endpoint: string; p256dh: string; auth: string },
+  phone: { id: string; userId: string; endpoint: string; p256dh: string; auth: string },
   payload: PushPayload,
-  ttlSeconds: number,
+  kind: PushKindValue,
 ): Promise<PhoneResult> {
+  let deliveryId: string | null = null;
+  let shown: string | undefined;
+  try {
+    const token = randomBytes(16).toString("hex");
+    const row = await prisma.pushDelivery.create({
+      data: { tokenHash: shownTokenHash(token), userId: phone.userId, phoneId: phone.id, kind },
+      select: { id: true },
+    });
+    deliveryId = row.id;
+    shown = token;
+  } catch (e) {
+    console.error(`Could not record a push to phone ${phone.id}:`, e);
+  }
+
   let result: PhoneResult;
   try {
-    await deliver(config, phone, payload, ttlSeconds);
+    await deliver(config, phone, shown ? { ...payload, shown } : payload);
     result = "sent";
   } catch (e) {
     const status = (e as { statusCode?: number }).statusCode;
     result = status === 404 || status === 410 ? "gone" : "failed";
     if (result === "failed") console.error(`Push to phone ${phone.id} failed:`, status ?? (e as Error).message);
+  }
+
+  if (deliveryId) {
+    await prisma.pushDelivery
+      .update({ where: { id: deliveryId }, data: { result: result === "sent" ? "SENT" : result === "gone" ? "GONE" : "FAILED" }, select: { id: true } })
+      .catch((e) => console.error(`Could not record the push result for phone ${phone.id}:`, e));
   }
 
   try {

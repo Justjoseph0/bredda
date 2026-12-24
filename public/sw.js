@@ -107,8 +107,11 @@ async function trim(cache) {
 }
 
 // ---- Phone reminders (web push) ----------------------------------------------------------
-// The server sends { title, body, url, tag }. The tag means a repeat of the same message
-// replaces the earlier one instead of showing twice.
+// The server sends { title, body, url, tag, shown }. The tag means a repeat of the same message
+// replaces the earlier one instead of showing twice. Every push shows a notification. Only after
+// it is shown, the worker sends `shown` (a token only this message carries) back to Bredda, so
+// the farmer's reminder record says when the phone really showed it. If that fails (no network),
+// nothing else happens: the notification is already on the screen.
 
 self.addEventListener("push", (event) => {
   let data = {};
@@ -118,15 +121,31 @@ self.addEventListener("push", (event) => {
     data = {};
   }
   const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/today";
+  const shown = typeof data.shown === "string" && /^[a-f0-9]{32}$/.test(data.shown) ? data.shown : null;
   event.waitUntil(
-    self.registration.showNotification(data.title || "Bredda", {
-      body: data.body || "Open Bredda to see today's jobs.",
-      icon: "/icons/icon-192.png",
-      badge: "/icons/badge-96.png",
-      tag: data.tag || "bredda",
-      lang: "en",
-      data: { url },
-    }),
+    (async () => {
+      await self.registration.showNotification(data.title || "Bredda", {
+        body: data.body || "Open Bredda to see today's jobs.",
+        icon: "/icons/icon-192.png",
+        badge: "/icons/badge-96.png",
+        tag: data.tag || "bredda",
+        lang: "en",
+        data: { url },
+      });
+      if (!shown) return;
+      try {
+        await fetch("/api/push/shown", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ token: shown }),
+          credentials: "omit",
+          keepalive: true,
+          signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(10000) : undefined,
+        });
+      } catch {
+        // Not recorded; the notification is shown all the same.
+      }
+    })(),
   );
 });
 

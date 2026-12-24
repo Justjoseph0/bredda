@@ -163,6 +163,25 @@ async function main() {
               `  phone ${p.id.slice(-6)}: ${service(p.endpoint)}, ${device(p.userAgent)}; turned on ${lagos(p.createdAt)}; last sent ${lagos(p.lastSentAt)}; failures in a row ${p.failures}; login ${p.session.expiresAt > now ? "valid" : "EXPIRED"}`,
             );
           }
+
+          // ---- Each message, per phone: sent (push service answer) and shown (by the phone) ----
+          const deliveries = await tx.pushDelivery.findMany({
+            where: { userId: u.id, sentAt: { gt: new Date(now.getTime() - 7 * DAY) } },
+            orderBy: { sentAt: "desc" },
+            take: 20,
+            select: { phoneId: true, kind: true, result: true, sentAt: true, shownAt: true },
+          });
+          console.log(`\nMessages to each phone, last 7 days (newest first): ${deliveries.length === 0 ? "none recorded" : ""}`);
+          for (const d of deliveries) {
+            const to = d.phoneId ? `phone ${d.phoneId.slice(-6)}` : "a phone since removed";
+            const answer = d.result === "SENT" ? "accepted" : d.result === "GONE" ? "phone GONE" : d.result === "FAILED" ? "FAILED" : "no answer recorded";
+            const shown = d.shownAt
+              ? `shown ${lagos(d.shownAt)}`
+              : d.result === "SENT"
+                ? "NOT shown (phone off or offline until midnight, notifications blocked, or an older app version)"
+                : "not shown";
+            console.log(`  ${d.kind.padEnd(7)} to ${to}: sent ${lagos(d.sentAt)} (${answer}); ${shown}`);
+          }
           console.log(`SMS reminders setting: ${u.reminderSmsEnabled ? "on" : "off"} (texts only go out when Termii is set up).`);
 
           // ---- What was sent ----
