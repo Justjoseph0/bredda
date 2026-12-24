@@ -56,7 +56,9 @@ async function main() {
   const argv = process.argv.slice(2);
   const at = argv.indexOf("--animal");
   const animalName = at >= 0 ? argv[at + 1] : "Tall_pig";
-  const words = argv.filter((_, i) => i !== at && i !== at + 1);
+  // Without --animal, indexOf is -1: drop nothing (at + 1 would be 0, the first word).
+  const words = at >= 0 ? argv.filter((_, i) => i !== at && i !== at + 1) : argv;
+  if (at >= 0 && !animalName) stop("--animal needs a name, e.g. --animal Tall_pig");
   const emails = words.filter((w) => w.includes("@")).map((w) => w.toLowerCase());
   const phoneText = words.filter((w) => !w.includes("@")).join(" ").trim();
   const phone = phoneText ? normalizeNigerianPhone(phoneText) : null;

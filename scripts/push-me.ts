@@ -2,6 +2,7 @@
 // (runPushSlot, limited to that account). Nobody else is ever looked at or sent to.
 //   npm run push:me -- 0803 123 4567          (dev database, VAPID_* from .env)
 //   npm run push:me:live -- you@gmail.com     (live: type "live", then "send"; LIVE_VAPID_* from .env)
+//   npm run push:me:live -- 0803 123 4567 you@gmail.com   (both: they must be the same account)
 // Shows first: the account, the job due, the phones, and whether today's morning reminder was
 // already sent. Sends only after you type "send", and only once a day (like the 7am job: if it
 // was already sent today it says so and sends nothing). The 6pm reminder is a different slot and
@@ -52,12 +53,16 @@ function keysMatch(publicKey: string, privateKey: string): boolean {
 }
 
 async function main() {
-  const raw = process.argv.slice(2).join(" ").trim();
-  if (!raw) stop("Usage: npm run push:me:live -- 0803 123 4567   (or your Google email)");
+  // A phone number (any spacing), a Google email, or both.
+  const words = process.argv.slice(2).map((w) => w.trim()).filter(Boolean);
+  const emails = words.filter((w) => w.includes("@"));
+  const phoneText = words.filter((w) => !w.includes("@")).join(" ");
+  if (!phoneText && emails.length === 0) stop("Usage: npm run push:me:live -- 0803 123 4567   (or your Google email, or both)");
+  if (emails.length > 1) stop("Give one Google email only.");
   if (!LIVE && isLive(process.env.DATABASE_URL)) stop("DATABASE_URL is the live database. Use npm run push:me:live instead.");
-  const byEmail = raw.includes("@");
-  const phone = byEmail ? null : normalizeNigerianPhone(raw);
-  if (!byEmail && !phone) stop(`"${raw}" is not a Nigerian mobile number or an email.`);
+  const email = emails[0] ?? null;
+  const phone = phoneText ? normalizeNigerianPhone(phoneText) : null;
+  if (phoneText && !phone) stop(`"${phoneText}" is not a Nigerian mobile number.`);
 
   const config = pushConfig();
   if (!config) {
@@ -76,13 +81,16 @@ async function main() {
     console.log(`Database: ${LIVE ? "LIVE " : "dev "}${hostOf(process.env.DATABASE_URL)}`);
     console.log(`Now:      ${lagos(now)}, today in Nigeria ${today}`);
 
-    const users = await prisma.user.findMany({
-      where: byEmail ? { googleEmail: { equals: raw, mode: "insensitive" } } : { phone },
-      select: { id: true, phone: true, googleEmail: true },
-    });
-    if (users.length === 0) stop(`No account uses ${raw}.`);
-    if (users.length > 1) stop(`${users.length} accounts use ${raw}. Use your phone number instead.`);
-    const user = users[0];
+    const select = { id: true, phone: true, googleEmail: true } as const;
+    const byPhone = phone ? await prisma.user.findMany({ where: { phone }, select }) : null;
+    const byEmail = email ? await prisma.user.findMany({ where: { googleEmail: { equals: email, mode: "insensitive" } }, select }) : null;
+    if (byPhone && byPhone.length === 0) stop(`No account uses ${phoneText}.`);
+    if (byEmail && byEmail.length === 0) stop(`No account uses ${email}.`);
+    if (byEmail && byEmail.length > 1 && !byPhone) stop(`${byEmail.length} accounts use ${email}. Use your phone number instead.`);
+    const user = byPhone ? byPhone[0] : byEmail![0];
+    if (byPhone && byEmail && !byEmail.some((u) => u.id === user.id)) {
+      stop(`${phoneText} and ${email} are two different accounts. Run it with just the one you are signed in with on your phone.`);
+    }
     console.log(`Account:  ${user.phone ?? "(no phone)"}${user.googleEmail ? ` · Google ${user.googleEmail}` : ""}`);
 
     // 1. A job due (the same message the 7am job builds).

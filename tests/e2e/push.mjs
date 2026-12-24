@@ -575,7 +575,7 @@ async function switchLook(page) {
   const ROOT = new URL("../../", import.meta.url).pathname;
   /** Runs the script as a farmer would, typing `typed` at its question. */
   const pushMe = (who, typed = "send\n") => {
-    const r = spawnSync("npx", ["tsx", "scripts/push-me.ts", who], {
+    const r = spawnSync("npx", ["tsx", "scripts/push-me.ts", ...[who].flat()], {
       cwd: ROOT,
       input: typed,
       encoding: "utf8",
@@ -604,7 +604,20 @@ async function switchLook(page) {
   const local = (e) => `0${e.slice(4)}`;
 
   await clearPush();
-  let out = pushMe(local(meNumber), "no\n");
+  // The ways you can name yourself: number in parts, Gmail, or both (the same account only).
+  await db.query(`UPDATE "User" SET "googleEmail"='me.farmer@gmail.com' WHERE id=$1`, [me.userId]);
+  await db.query(`UPDATE "User" SET "googleEmail"='other.farmer@gmail.com' WHERE id=$1`, [other.userId]);
+  const spaced = local(meNumber).replace(/^(\d{4})(\d{3})(\d{4})$/, "$1 $2 $3").split(" ");
+  for (const [label, who] of [["number in parts", spaced], ["Gmail", "me.farmer@gmail.com"], ["number and Gmail", [...spaced, "me.farmer@gmail.com"]]]) {
+    const o = pushMe(who, "no\n");
+    check(o.includes("Job due:  yes") && o.includes("NOT SENT: you did not type send"), `push:me finds you by ${label}`, o.split("\n").slice(-3).join(" / "));
+  }
+  let out = pushMe([...spaced, "other.farmer@gmail.com"], "no\n");
+  check(out.includes("are two different accounts") && !out.includes("Job due"), "push:me: number and someone else's Gmail refused", out.split("\n").slice(-2).join(" / "));
+  out = pushMe([], "no\n");
+  check(out.includes("Usage:"), "push:me with nothing: shows how to use it");
+  check((await pushMessages()).length === 0, "none of these sent anything");
+  out = pushMe(local(meNumber), "no\n");
   check(out.includes("Job due:  yes") && out.includes("Check Tall_pig for heat today"), "push:me shows the job due", out);
   check(out.includes("1 registered, 1 with a valid login") && out.includes("morning reminder not sent yet"), "push:me shows devices and today's state", out);
   check(out.includes("NOT SENT: you did not type send") && (await pushMessages()).length === 0, "push:me: nothing sent without typing send");
