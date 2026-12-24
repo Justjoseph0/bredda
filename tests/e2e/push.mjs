@@ -78,6 +78,12 @@ async function farmer() {
   return { ...f, phone: await makePhone(db, f) };
 }
 
+// The same, with a number of its own (outside the counter, so later farmers keep theirs).
+async function farmerAt(number) {
+  const f = await makeFarmer(db, e164(number));
+  return { ...f, phone: await makePhone(db, f) };
+}
+
 // =============================================================================================
 // 1. Monday: 7am and 6pm
 // =============================================================================================
@@ -127,6 +133,20 @@ async function farmer() {
   const f11 = await makeFarmer(db, e164("121")); // no phone
   await makeJob(db, await makeAnimal(db, f11.userId, { name: "Sade" }), "HEAT_CHECK", M);
 
+  // For the 6pm wording: her birth date was yesterday; "Not yet" yesterday on a birth 10 days late; three jobs today.
+  const f13 = await farmerAt("181");
+  const funmi = await makeAnimal(db, f13.userId, { name: "Funmi" });
+  await makeEvent(db, funmi, "SERVED", addDays(M, -115));
+  await makeJob(db, funmi, "BIRTH_DUE", addDays(M, -8));
+  const f14 = await farmerAt("182");
+  const hope = await makeAnimal(db, f14.userId, { name: "Hope" });
+  await makeEvent(db, hope, "SERVED", addDays(M, -124));
+  await makeJob(db, hope, "BIRTH_DUE", addDays(M, -17), { status: "DONE", snoozedUntil: M });
+  const f15 = await farmerAt("183");
+  await makeJob(db, await makeAnimal(db, f15.userId, { name: "Test pig" }), "HEAT_CHECK", M);
+  await makeJob(db, await makeAnimal(db, f15.userId, { name: "Ify" }), "PREGNANCY_CHECK", M);
+  await makeJob(db, await makeAnimal(db, f15.userId, { name: "Joy" }), "BIRTH_DUE", M);
+
   const f12 = await makeFarmer(db, e164("122"), { expired: true });
   const f12phone = await makePhone(db, f12);
   await makeJob(db, await makeAnimal(db, f12.userId, { name: "Tola" }), "HEAT_CHECK", M);
@@ -172,12 +192,16 @@ async function farmer() {
   const eve = await runCron(MONDAY, "push-evening");
   check(eve.status === 200, "evening job ran", eve.body);
   const e1 = await one(f1);
-  check(e1?.data.body === "Did you check Rosie today?" && e1?.data.url === `/animals/${rosie}`, "6pm, one job not answered: \"Did you check Rosie today?\"", e1?.data);
+  check(e1?.data.body === "Did you check Rosie for heat today?" && e1?.data.url === `/animals/${rosie}`, "6pm, a heat check: \"Did you check Rosie for heat today?\"", e1?.data);
   check(likeEveryMessage(e1), "evening: kept until midnight in Lagos, high urgency", { ttl: e1?.ttl, expected: secondsLeftToday(), urgency: e1?.urgency });
-  check((await one(f5))?.data.body === "2 jobs are still waiting", "6pm, two jobs: \"2 jobs are still waiting\"", (await one(f5))?.data.body);
-  check((await one(f6))?.data.body === "Did you check Nneka today?", "6pm counts only jobs due today (not yesterday's)", (await one(f6))?.data.body);
+  check((await one(f5))?.data.body === "Did you check if Lola is pregnant? 1 more job waiting.", "6pm, two jobs: the more important one named, and how many more", (await one(f5))?.data.body);
+  check((await one(f6))?.data.body === "Did you check if Nneka is pregnant?", "6pm counts only jobs due today (not yesterday's)", (await one(f6))?.data.body);
+  check((await one(f3))?.data.body === "Is everything ready for Ada to give birth?", "6pm, getting ready for a birth", (await one(f3))?.data.body);
+  check((await one(f13))?.data.body === "Has Funmi given birth?", "6pm, the day after her birth date: \"Has Funmi given birth?\"", (await one(f13))?.data.body);
+  check((await one(f14))?.data.body === "Has Hope given birth?" && (await one(f14))?.data.url === `/animals/${hope}`, "6pm after \"Not yet\": asked again, however late the birth", (await one(f14))?.data);
+  check((await one(f15))?.data.body === "Is everything ready for Joy to give birth? 2 more jobs waiting." && (await one(f15))?.data.url === "/today", "6pm, three jobs: the birth first, \"2 more jobs waiting\", opens Today", (await one(f15))?.data);
   check((await inbox(f2.phone)).length === 0, "6pm: the job was answered, so nothing");
-  check((await inbox(f7.phone)).length === 0 && (await inbox(f4.phone)).length === 0, "6pm: late jobs (not due today) send nothing");
+  check((await inbox(f7.phone)).length === 0 && (await inbox(f4.phone)).length === 0, "6pm: late jobs (not due today, birth 2 days late and not put off) send nothing");
   const before6 = (await pushMessages()).length;
   await runCron(MONDAY, "push-evening");
   check((await pushMessages()).length === before6, "evening job run again: nothing sent twice");
@@ -235,7 +259,7 @@ async function farmer() {
 
   await clearPush();
   await runCron(SUNDAY, "push-evening");
-  check((await one(s1))?.body === "Did you check Amaka today?", "Sunday evening: the usual 6pm message", await one(s1));
+  check((await one(s1))?.body === "Did you check Amaka for heat today?", "Sunday evening: the usual 6pm message", await one(s1));
   check((await inbox(s3.phone)).length === 0, "Sunday evening: no late jobs");
 }
 
@@ -473,7 +497,7 @@ async function switchLook(page) {
       await cdp.send("ServiceWorker.deliverPushMessage", {
         origin: BASE,
         registrationId: id,
-        data: JSON.stringify({ title: "Bredda", body: "Did you check Rosie today?", url: "/today", tag: "bredda-e2e-offline", shown: offline.token }),
+        data: JSON.stringify({ title: "Bredda", body: "Did you check Rosie for heat today?", url: "/today", tag: "bredda-e2e-offline", shown: offline.token }),
       });
       await p.waitForTimeout(1500);
       const offlineTags = await tags();
@@ -705,7 +729,7 @@ async function switchLook(page) {
 
   // The 6pm reminder still comes.
   await runCron(BASE, "push-evening");
-  check((await inbox(me.phone)).some((m) => m.data.body === "Did you check Tall_pig today?"), "6pm reminder still comes after push:me", (await inbox(me.phone)).map((m) => m.data.body));
+  check((await inbox(me.phone)).some((m) => m.data.body === "Did you check Tall_pig for heat today?"), "6pm reminder still comes after push:me", (await inbox(me.phone)).map((m) => m.data.body));
 }
 
 // =============================================================================================
@@ -765,7 +789,7 @@ async function switchLook(page) {
   check((await sendsFor(me.userId)).length === 0, "not recorded as a morning or evening reminder");
 
   await runCron(BASE, "push-evening");
-  check((await inbox(iphone)).some((m) => m.data.body === "Did you check JJ today?"), "the 6pm reminder still comes", (await inbox(iphone)).map((m) => m.data.body));
+  check((await inbox(iphone)).some((m) => m.data.body === "Did you check JJ for heat today?"), "the 6pm reminder still comes", (await inbox(iphone)).map((m) => m.data.body));
 
   // Two iPhones: it asks which one, and sends to that one only.
   const iphone2 = await device(me, "apple", IPHONE);

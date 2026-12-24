@@ -1,4 +1,4 @@
-// Phone screenshots (360x640) of a female's page in every state, a male's page, and the list, for
+// Phone screenshots (360x640) of a female's page in every state, a male's page, the list and Today, for
 // looking at, not checking: tests/e2e/.output/shot-animal-*.png. "-screen" is what fits on the
 // phone without scrolling; "-full" is the whole page.
 import { chromium } from "playwright";
@@ -127,6 +127,10 @@ await shot("13-male");
 await female("Uche", "70", [], []);
 await p.goto(`${BASE}/animals`);
 await shot("14-animals-list");
+
+// Today with the same animals: a heat check due, getting ready (late), has she given birth, and Not yet.
+await p.goto(`${BASE}/today`);
+await shot("15-today");
 
 void ada;
 await db.query(`DELETE FROM "User" WHERE id=$1`, [userId]);
