@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { PageTitle, Panel } from "@/components/admin/ui";
 import { requireStaff } from "@/lib/admin/staff";
-import { overview, type CameBack, type Compared, type Overview } from "@/lib/admin/overview";
+import { overview, type CameBack, type Compared, type Overview, type Share } from "@/lib/admin/overview";
 import { PERIOD_LABELS, PERIOD_ORDER, toPeriod, type PeriodKey } from "@/lib/admin/periods";
 
 // How Bredda is doing: farmers first, then what they recorded, then how things stand right now.
@@ -40,9 +40,10 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin">["se
 
       <section aria-labelledby="farmers-h" className="space-y-3">
         <h2 id="farmers-h" className="text-xl font-extrabold text-ink">Farmers</h2>
-        <div className="grid gap-3 lg:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2">
           <ActiveCard o={o} before={before} />
           <Stat id="new" big label="New farmers" value={o.newFarmers} before={before} />
+          <AddedAnimalCard o={o} before={before} />
           <CameBackCard o={o} before={before} />
         </div>
       </section>
@@ -203,6 +204,27 @@ function ActiveCard({ o, before }: { o: Overview; before: string }) {
         was === null ? `Counting since ${day(o.counting!.since)}: nothing to compare with until ${day(o.active.beforeOn!)}.` : `${trend(now, was)} ${before}`,
       ]}
       data={{ now, before: was ?? "" }}
+    />
+  );
+}
+
+function AddedAnimalCard({ o, before }: { o: Overview; before: string }) {
+  const { now, before: was } = o.addedAnimal;
+  const p = (s: Share) => pct(s.yes, s.of);
+  return (
+    <Card
+      id="added-animal"
+      big
+      label="Added an animal"
+      main={now.of ? `${p(now)}%` : "–"}
+      aside={now.of ? `(${n(now.yes)} of ${n(now.of)})` : undefined}
+      lines={[
+        now.of ? "of the new farmers, saved at least one animal" : "No new farmers in this period",
+        !was.of
+          ? `Nobody to compare with ${before}.`
+          : `${now.of ? direction(p(now), p(was)) : "was"} ${p(was)}% (${n(was.yes)} of ${n(was.of)}) ${before}, by the same point`,
+      ]}
+      data={{ yes: now.yes, of: now.of, "before-yes": was.yes, "before-of": was.of }}
     />
   );
 }

@@ -38,6 +38,8 @@ export type Compared = { now: number; before: number | null };
 /** A number that needs visits, which were only saved from a certain day. */
 export type Counted<T> = { ready: true; value: T; beforeOn: string | null } | { ready: false; on: string };
 export type CameBack = { back: number; of: number };
+/** How many of a group did something: "40% (8 of 20)". */
+export type Share = { yes: number; of: number };
 
 export type Overview = {
   period: PeriodKey;
@@ -48,6 +50,8 @@ export type Overview = {
   farmers: number;
   active: Counted<Compared>;
   newFarmers: Compared;
+  /** New farmers in the period who saved at least one animal (before: by the same point). */
+  addedAnimal: { now: Share; before: Share };
   cameBack: Counted<{ now: CameBack; before: CameBack | null }>;
   /** Who is in the "came back" group: joined between these Lagos dates. */
   cameBackJoined: { first: string; last: string };
@@ -112,6 +116,15 @@ export async function overview(period: PeriodKey, now = new Date()): Promise<Ove
     return { back, of: farmers.length };
   };
 
+  /** New farmers in the window, and how many of them had saved an animal by the window's end. */
+  const addedAnimalIn = async (w: Window): Promise<Share> => {
+    const [of, yes] = await Promise.all([
+      prisma.user.count({ where: { id: notTest, createdAt: within(w) } }),
+      prisma.user.count({ where: { id: notTest, createdAt: within(w), animals: { some: { createdAt: { lt: w.to } } } } }),
+    ]);
+    return { yes, of };
+  };
+
   const counted = async <T,>(needs: (w: Window) => string, get: (w: Window) => Promise<T>) => {
     if (!counting) return { ready: false as const, on: addDays(today, 1) };
     const nowOk = wholeness(needs(current), counting.whole, today);
@@ -121,10 +134,12 @@ export async function overview(period: PeriodKey, now = new Date()): Promise<Ove
     return { ready: true as const, value: { now: a, before: b } as { now: T; before: T | null }, beforeOn: beforeOk.whole ? null : beforeOk.on };
   };
 
-  const [farmers, active, newFarmers, cameBack, animals, crossings, births, jobsDone, lateJobs, phones, added] = await Promise.all([
+  const [farmers, active, newFarmers, addedNow, addedBefore, cameBack, animals, crossings, births, jobsDone, lateJobs, phones, added] = await Promise.all([
     prisma.user.count({ where: { id: notTest } }),
     counted(activeNeeds, activeIn),
     compared((w) => prisma.user.count({ where: { id: notTest, createdAt: within(w) } })),
+    addedAnimalIn(current),
+    addedAnimalIn(before),
     counted(cameBackNeeds, cameBackIn),
     compared((w) => prisma.animal.count({ where: { user, createdAt: within(w) } })),
     compared((w) => prisma.breedingEvent.count({ where: { type: "SERVED", animal: { user }, createdAt: within(w) } })),
@@ -144,6 +159,7 @@ export async function overview(period: PeriodKey, now = new Date()): Promise<Ove
     farmers,
     active,
     newFarmers,
+    addedAnimal: { now: addedNow, before: addedBefore },
     cameBack,
     cameBackJoined: { first: c.firstDay, last: c.lastDay },
     animals,

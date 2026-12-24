@@ -4,6 +4,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { todayInNigeria } from "@/lib/animals";
 import {
   SESSION_COOKIE,
   SESSION_DAYS,
@@ -26,6 +27,9 @@ export async function createSession(userId: string): Promise<void> {
   await prisma.session.create({
     data: { userId, tokenHash: hashToken(token), expiresAt: newExpiry() },
   });
+  // Signing up or logging in is opening Bredda that day (admin Overview). proxy.ts saves the
+  // visits after this; saving it here means it never depends on another page loading.
+  await prisma.farmerDay.createMany({ data: [{ userId, date: new Date(`${todayInNigeria()}T00:00:00Z`) }], skipDuplicates: true });
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
 }
 

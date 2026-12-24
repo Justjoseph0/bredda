@@ -5,7 +5,7 @@
 import { chromium } from "playwright";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { BASE, OUT, adminSignIn, connectDb, makeAnimal, makeFarmer, makeJob, makePhone, newContext, phone, signUp, suite } from "./lib.mjs";
+import { BASE, INVITE_CODE, OUT, adminSignIn, connectDb, makeAnimal, makeFarmer, makeJob, makePhone, newContext, phone, signUp, suite } from "./lib.mjs";
 
 const { check, done } = suite();
 const db = await connectDb();
@@ -74,6 +74,33 @@ const num = (s, key = "now") => Number(s[key]);
   await p.goto(`${BASE}/today`);
   check((await rows(e1)).length === 1, "without the cookie: saved again (once)");
 
+  // Signing up counts as opening Bredda that day, even if no other page loads after it: every
+  // page load after "Create account" is blocked, so only the sign-up itself can save it.
+  {
+    const c2 = await newContext(b, PHONE);
+    const p2 = await c2.newPage();
+    const three = phone("613");
+    await p2.goto(`${BASE}/signup`);
+    await p2.locator("#phone").waitFor();
+    await p2.fill("#phone", three);
+    await p2.fill("#pin", "4321");
+    await p2.fill("#pinAgain", "4321");
+    if (await p2.locator("#invite").count()) await p2.fill("#invite", INVITE_CODE);
+    const loads = [];
+    await p2.route("**/*", (route) => {
+      if (route.request().method() === "POST") return route.continue();
+      loads.push(new URL(route.request().url()).pathname);
+      return route.abort();
+    });
+    await p2.getByRole("button", { name: "Create account" }).click();
+    const e3 = `+234${three.replace(/\s/g, "").slice(1)}`;
+    const made = async () => (await db.query(`SELECT 1 FROM "User" WHERE phone=$1`, [e3])).rowCount === 1;
+    for (let i = 0; i < 50 && !(await made()); i++) await p2.waitForTimeout(100);
+    await p2.waitForTimeout(500);
+    check((await made()) && JSON.stringify(await rows(e3)) === JSON.stringify([today]), "signing up counts as opening Bredda that day (no other page loaded)", { saved: await rows(e3), blocked: loads.length });
+    await c2.close();
+  }
+
   // Another farmer logs in on the same phone the same day: a new login, so it is saved for them too.
   await ctx.clearCookies({ name: "bredda_session" });
   const two = phone("612");
@@ -92,6 +119,8 @@ ph.setDefaultTimeout(15000);
 await adminSignIn(ph, OWNER);
 
 // ---- Counting only started 3 days ago: no low numbers shown as if they were true ----
+// Visits are put aside for this part and put back after it.
+await db.query(`CREATE TABLE e2e_saved_days AS SELECT * FROM "FarmerDay"`);
 await db.query(`DELETE FROM "FarmerDay"`);
 const early = await farmer(ago(200));
 await visit(early.userId, new Date(`${addDays(today, -3)}T10:00:00+01:00`));
@@ -113,6 +142,9 @@ await visit(early.userId, new Date(`${addDays(today, -3)}T10:00:00+01:00`));
   check(t.active.ready === undefined && t.active.before !== "" && /yesterday by this time/.test(t.active.text), "Today: whole already, compared with yesterday by this time", t.active.text);
 }
 
+await db.query(`INSERT INTO "FarmerDay" SELECT * FROM e2e_saved_days ON CONFLICT DO NOTHING`);
+await db.query(`DROP TABLE e2e_saved_days`);
+
 // ---- Counting for a long time: every number, against the period before ----
 await visit(early.userId, ago(80));
 const base7 = await stats(lap);
@@ -128,9 +160,14 @@ const lateSameDay = new Date(Date.now() - 7 * DAY + 30_000);
 if (lagosIso(lateSameDay) === addDays(today, -7)) await visit((await farmer(old)).userId, lateSameDay);
 
 // New farmers: 2 now, 1 in the 7 days before.
-await farmer(ago(0, 1));
+// Added an animal: 1 of the 2 new now; the one before saved one half a day after joining, so by
+// the same point (7 days ago) it counts.
+const newNow = await farmer(ago(0, 1));
 await farmer(ago(0, 2));
-await farmer(ago(8));
+await makeAnimal(db, newNow.userId, { name: "First" });
+const newBefore = await farmer(ago(8));
+const firstOld = await makeAnimal(db, newBefore.userId, { name: "Early" });
+await db.query(`UPDATE "Animal" SET "createdAt"=${UTC(2)} WHERE id=$1`, [firstOld, ago(7, 600).toISOString()]);
 
 // Came back after week 1, now: joined 17 days ago; 3 opened Bredda in their second week (day 8,
 // 9 days ago), 1 only in their first week, 1 never.
@@ -186,8 +223,15 @@ check(
 check(/\d+% \(\d+ of \d+\)/.test(s["came-back"].text), "a percentage always has the real count beside it: \"60% (3 of 5)\"", s["came-back"].text);
 check(/\d+% of all farmers \(\d+ of \d+\)/.test(s.active.text), "active: \"…% of all farmers (n of m)\"", s.active.text);
 check(/(up from|down from|the same as)[^|]*the 7 days before/.test(s.new.text), "each number says how it compares: \"up from 8 the 7 days before\"", s.new.text);
-// Animals now: Ada, Chioma, D1, L1 and L2 (the test account's are not counted); before: Bisi.
-check(d("animals") === 5 && d("animals", "before") === 1 && d("crossings") === 1 && d("births") === 1 && d("jobs-done") === 1, "animals, crossings, births and jobs done", [d("animals"), d("animals", "before"), d("crossings"), d("births"), d("jobs-done")]);
+check(
+  d("added-animal", "yes") === 1 && d("added-animal", "of") === 2 && d("added-animal", "beforeYes") === 1 && d("added-animal", "beforeOf") === 1,
+  "added an animal: 1 of 2 new farmers now, 1 of 1 before",
+  s["added-animal"].text,
+);
+check(/\d+% \(\d+ of \d+\)/.test(s["added-animal"].text), "…with the real count: \"50% (1 of 2)\"", s["added-animal"].text);
+// Animals now: First, Ada, Chioma, D1, L1 and L2 (the test account's are not counted);
+// before: Bisi and Early.
+check(d("animals") === 6 && d("animals", "before") === 2 && d("crossings") === 1 && d("births") === 1 && d("jobs-done") === 1, "animals, crossings, births and jobs done", [d("animals"), d("animals", "before"), d("crossings"), d("births"), d("jobs-done")]);
 const late = (x) => Number(x.late.text.match(/Jobs late \| (\d+)/)?.[1]);
 check(late(s) - late(base7) === 1, "jobs late: the late one, not the one put off until tomorrow, not the test account's", s.late.text);
 const phones = (x) => Number(x.phones.text.match(/reminders on \| (\d+)/)?.[1]);
