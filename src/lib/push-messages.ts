@@ -91,6 +91,23 @@ function whatToDo(job: Job, todayIso: string, form: "full" | "short"): string {
   return text;
 }
 
+const birthAsked = (job: Job, todayIso: string) => isBirthOverdue(job.type, job.dueIso, job.animal.type, todayIso);
+
+/** Most important first: a birth that may have happened, getting ready for a birth, a pregnancy check, a heat check. */
+function importance(job: Job, todayIso: string): number {
+  if (birthAsked(job, todayIso)) return 0;
+  return job.type === "BIRTH_DUE" ? 1 : job.type === "PREGNANCY_CHECK" ? 2 : 3;
+}
+
+/** The 6pm question for one job: "Did you check Rosie for heat today?" */
+function eveningQuestion(job: Job, todayIso: string): string {
+  const name = animalName(job.animal);
+  if (job.type === "HEAT_CHECK") return `Did you check ${name} for heat today?`;
+  if (job.type === "PREGNANCY_CHECK") return `Did you check if ${name} is pregnant?`;
+  if (birthAsked(job, todayIso)) return `Has ${name} given birth?`;
+  return `Is everything ready for ${name} to give birth?`;
+}
+
 function urlFor(jobs: { animal: { id: string } }[]): string {
   const animals = new Set(jobs.map((j) => j.animal.id));
   return animals.size === 1 ? `/animals/${[...animals][0]}` : "/today";
@@ -121,12 +138,13 @@ export function buildPushMessage(slot: PushSlotValue, todayIso: string, jobs: Fa
   const title = "Bredda";
 
   if (slot === "EVENING") {
-    const waiting = daily.filter((j) => j.jobIso === todayIso);
+    // Jobs due today, and "Has she given birth?" on the day it is first asked or asked again after "Not yet".
+    const waiting = daily
+      .filter((j) => j.jobIso === todayIso || (birthAsked(j, todayIso) && (j.askingAgain || daysLate(j) === 1)))
+      .sort((a, b) => importance(a, todayIso) - importance(b, todayIso));
     if (waiting.length === 0) return null;
-    const body =
-      waiting.length === 1
-        ? `Did you check ${animalName(waiting[0].animal)} today?`
-        : `${waiting.length} jobs are still waiting`;
+    const more = waiting.length - 1;
+    const body = more === 0 ? eveningQuestion(waiting[0], todayIso) : `${eveningQuestion(waiting[0], todayIso)} ${plural(more, "more job", "more jobs")} waiting.`;
     return { title, body, url: urlFor(waiting), reminderIds: waiting.map((j) => j.id) };
   }
 
