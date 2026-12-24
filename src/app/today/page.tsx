@@ -376,9 +376,7 @@ function TaskRow({
               ? `Done · recorded “${EVENT_LABELS[r.resultEvent.type]}”`
               : "Done"
             : snoozed
-              ? r.type === "PREGNANCY_CHECK" && r.snoozedUntil
-                ? askAgainText(toIsoDate(r.snoozedUntil))
-                : "Not yet · asking again tomorrow"
+              ? askAgainText(toIsoDate(r.snoozedUntil!), today)
               : when.text}
         </span>
       </Link>

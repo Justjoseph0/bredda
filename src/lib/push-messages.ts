@@ -62,7 +62,8 @@ export function animalName(a: { name: string | null; tagNumber: string | null; t
   return `${TYPE_LABELS[a.type].one} ${a.tagNumber?.trim() ?? ""}`.trim();
 }
 
-type Job = { id: string; type: ReminderTypeValue; dueIso: string; jobIso: string; animal: JobAnimal };
+/** askingAgain: answered "Not yet" or "Not sure" and now asked again; it is never left out as too late. */
+type Job = { id: string; type: ReminderTypeValue; dueIso: string; jobIso: string; askingAgain: boolean; animal: JobAnimal };
 
 function toJob(
   r: { id: string; type: ReminderTypeValue; dueDate: Date; snoozedUntil?: Date | null; animal: JobAnimal },
@@ -71,7 +72,7 @@ function toJob(
   const dueIso = iso(r.dueDate);
   // A pregnancy check answered "Not sure" counts from the day it is asked again (never "late").
   const jobIso = jobDate(r.type, dueIso, r.animal.type, todayIso, r.snoozedUntil ? iso(r.snoozedUntil) : null);
-  return { id: r.id, type: r.type, dueIso, jobIso, animal: r.animal };
+  return { id: r.id, type: r.type, dueIso, jobIso, askingAgain: !!r.snoozedUntil, animal: r.animal };
 }
 
 /** "Check Rosie for heat today" (full) or "check Rosie for heat" (inside the Sunday summary). */
@@ -114,8 +115,9 @@ export type FarmerJobs = {
 export function buildPushMessage(slot: PushSlotValue, todayIso: string, jobs: FarmerJobs): PushMessage | null {
   const open = jobs.dueOrLate.filter((r) => jobState(r, todayIso) === "open").map((r) => toJob(r, todayIso));
   const daysLate = (j: Job) => daysBetween(j.jobIso, todayIso);
-  const daily = open.filter((j) => daysLate(j) <= DAILY_LATE_LIMIT_DAYS);
-  const tooLate = open.filter((j) => daysLate(j) > DAILY_LATE_LIMIT_DAYS);
+  // "Not yet" on "Has she given birth?" asks again every day until answered, however late the birth.
+  const daily = open.filter((j) => j.askingAgain || daysLate(j) <= DAILY_LATE_LIMIT_DAYS);
+  const tooLate = open.filter((j) => !j.askingAgain && daysLate(j) > DAILY_LATE_LIMIT_DAYS);
   const title = "Bredda";
 
   if (slot === "EVENING") {

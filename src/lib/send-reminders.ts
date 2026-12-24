@@ -1,7 +1,9 @@
 // The daily reminder SMS job. Relative imports only, so a script can run it too.
 import { Prisma, type PrismaClient } from "../generated/prisma/client";
 import { toIsoDate } from "./animals";
+import { computeStatus } from "./breeding";
 import { buildReminderSms } from "./reminder-sms";
+import { asksAboutBirth, birthDateFor } from "./reminders";
 import { recordSms, sendSms } from "./sms";
 
 export type SendSummary = {
@@ -26,13 +28,17 @@ const CONCURRENCY = 5;
  * One farmer failing never stops the others.
  */
 export async function sendDueReminders(prisma: PrismaClient, todayIso: string): Promise<SendSummary> {
-  const due = await prisma.reminder.findMany({
+  const today = new Date(`${todayIso}T00:00:00Z`);
+  const loaded = await prisma.reminder.findMany({
     where: {
-      status: "PENDING",
-      sentAt: null,
-      dueDate: { lte: new Date(`${todayIso}T00:00:00Z`) },
-      // Not while it waits to be asked again ("Not sure", "Not yet").
-      OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: new Date(`${todayIso}T00:00:00Z`) } }],
+      dueDate: { lte: today },
+      AND: [
+        // Not while it waits to be asked again ("Not sure", "Not yet").
+        { OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: today } }] },
+        // Open jobs never texted, and birth reminders that may be asking "Has she given birth?"
+        // (often already done as "Get ready for birth"; checked below).
+        { OR: [{ status: "PENDING", sentAt: null }, { type: "BIRTH_DUE", status: { in: ["PENDING", "DONE"] }, resultEventId: null }] },
+      ],
       // Farmers who log in only with Google have no number to text.
       animal: { user: { reminderSmsEnabled: true, phone: { not: null } } },
     },
@@ -41,17 +47,41 @@ export async function sendDueReminders(prisma: PrismaClient, todayIso: string): 
       id: true,
       type: true,
       dueDate: true,
+      status: true,
+      sentAt: true,
+      resultEventId: true,
       animal: {
         select: {
           id: true,
           name: true,
           tagNumber: true,
           type: true,
+          breedingEvents: { select: { type: true, date: true, createdAt: true } },
           user: { select: { id: true, phone: true } },
         },
       },
     },
   });
+
+  // "Has she given birth?" is texted on the first morning after her birth date, and again each
+  // morning after "Not yet" (which empties sentAt). A sentAt from before the birth date was the
+  // "get ready" text. Other jobs are texted once (sentAt empty, from the query).
+  const due = loaded
+    .map((r) => {
+      const dueIso = toIsoDate(r.dueDate);
+      const asking = asksAboutBirth(
+        { type: r.type, status: r.status, dueDate: dueIso, resultEventId: r.resultEventId },
+        computeStatus(r.animal.breedingEvents, r.animal.type, todayIso),
+        r.animal.type,
+        todayIso,
+      );
+      return { ...r, asking, birthIso: r.type === "BIRTH_DUE" ? birthDateFor(dueIso, r.animal.type) : null };
+    })
+    .filter((r) =>
+      r.asking
+        ? r.sentAt === null || r.sentAt < new Date(`${r.birthIso}T00:00:00+01:00`)
+        : r.status === "PENDING" && r.sentAt === null,
+    );
 
   const byFarmer = new Map<string, { phone: string; reminders: typeof due }>();
   for (const r of due) {
@@ -72,7 +102,8 @@ export async function sendDueReminders(prisma: PrismaClient, todayIso: string): 
       const rows = await prisma.$queryRaw<{ id: string }[]>`
         UPDATE "Reminder"
         SET "sentAt" = now(), "updatedAt" = now()
-        WHERE "id" IN (${Prisma.join(ids)}) AND "sentAt" IS NULL AND "status" = 'PENDING'
+        WHERE "id" IN (${Prisma.join(ids)}) AND "status" IN ('PENDING', 'DONE')
+          AND ("sentAt" IS NULL OR "sentAt" < ${new Date(`${todayIso}T00:00:00+01:00`)})
         RETURNING "id"`;
       claimed = rows.map((r) => r.id);
       if (claimed.length === 0) {
@@ -82,7 +113,7 @@ export async function sendDueReminders(prisma: PrismaClient, todayIso: string): 
 
       const mine = farmer.reminders.filter((r) => claimed.includes(r.id));
       const message = buildReminderSms(
-        mine.map((r) => ({ type: r.type, dueDate: toIsoDate(r.dueDate), animal: r.animal })),
+        mine.map((r) => ({ type: r.type, dueDate: toIsoDate(r.dueDate), asking: r.asking, animal: r.animal })),
         todayIso,
       );
       const result = await sendSms(farmer.phone, message);

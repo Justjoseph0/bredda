@@ -466,7 +466,7 @@ function BirthQuestion({
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-2xl font-extrabold">Has she given birth?</h2>
-            <p className="text-lg font-bold">You said not yet. Bredda asks again tomorrow.</p>
+            <p className="text-lg font-bold">{askAgainText(toIsoDate(job.snoozedUntil!), today)}</p>
           </div>
           <DoneButton id={job.id} type={job.type} done variant="hero" />
         </div>

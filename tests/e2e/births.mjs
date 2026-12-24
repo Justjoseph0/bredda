@@ -111,7 +111,7 @@ check((await answerBirth("Grace", "Not yet")) === "saved", "Not yet saved");
 check((await state("Grace")).reminders === `BIRTH_DUE@${D("2026-12-07")} DONE snoozed→${D("2026-12-22")}`, "Not yet: asked again tomorrow", (await state("Grace")).reminders);
 await today();
 check((await timesAsked("Grace")) === 0, "not asked again today");
-check((await p.getByRole("main").locator("li", { hasText: "Grace" }).innerText()).includes("asking again tomorrow"), "listed as asking again tomorrow");
+check((await p.getByRole("main").locator("li", { hasText: "Grace" }).innerText()).includes("We’ll ask you again tomorrow"), "Today: We’ll ask you again tomorrow");
 await undo("Grace");
 await today();
 check((await timesAsked("Grace")) === 1, "Undo Not yet: asked again (once)", await timesAsked("Grace"));

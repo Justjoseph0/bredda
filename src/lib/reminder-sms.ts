@@ -19,12 +19,15 @@ export const MAX_SMS_LENGTH = 306;
 export type ReminderForSms = {
   type: ReminderTypeValue;
   dueDate: string; // YYYY-MM-DD
+  /** Her birth date has passed and Bredda asks whether she has given birth. */
+  asking?: boolean;
   animal: { id: string; name: string | null; tagNumber: string | null; type: AnimalTypeValue };
 };
 
 function whatToDo(r: ReminderForSms, todayIso: string): string {
   if (r.type === "HEAT_CHECK") return "check for heat";
   if (r.type === "PREGNANCY_CHECK") return "check if pregnant";
+  if (r.asking) return "has she given birth?";
   const days = daysBetween(todayIso, birthDateFor(r.dueDate, r.animal.type));
   if (days > 1) return `birth in ${days} days`;
   if (days === 1) return "birth tomorrow";
@@ -46,7 +49,10 @@ export function buildReminderSms(reminders: ReminderForSms[], todayIso: string):
     byAnimal.set(r.animal.id, entry);
   }
 
-  const parts = [...byAnimal.values()].map((a) => `${a.label} - ${a.actions.join(", ")}.`);
+  const parts = [...byAnimal.values()].map((a) => {
+    const text = `${a.label} - ${a.actions.join(", ")}`;
+    return text.endsWith("?") ? text : `${text}.`;
+  });
   let message = "Bredda:";
   for (let i = 0; i < parts.length; i++) {
     const rest = parts.length - i - 1;

@@ -85,7 +85,8 @@ async function answerReminderImpl(
       if (animal.reminderType !== "BIRTH_DUE") return { error: "Please choose an answer." };
       await tx.reminder.update({
         where: { id: reminderId },
-        data: { snoozedUntil: new Date(`${addDays(today, 1)}T00:00:00Z`) },
+        // sentAt cleared: the SMS job asks again tomorrow too (it texts a job only while sentAt is empty).
+        data: { snoozedUntil: new Date(`${addDays(today, 1)}T00:00:00Z`), sentAt: null },
         select: { id: true },
       });
       return { animalId: animal.id };

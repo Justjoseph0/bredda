@@ -72,7 +72,8 @@ export function answeredToday(type: ReminderTypeValue, snoozedUntil: string | nu
 }
 
 /** "We'll ask you again on 31 Dec". */
-export function askAgainText(snoozedUntil: string): string {
+export function askAgainText(snoozedUntil: string, todayIso?: string): string {
+  if (todayIso && snoozedUntil === addDays(todayIso, 1)) return "We’ll ask you again tomorrow";
   return `We’ll ask you again on ${formatDate(snoozedUntil).replace(/ \d{4}$/, "")}`;
 }
 
