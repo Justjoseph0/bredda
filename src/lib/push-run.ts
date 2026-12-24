@@ -18,7 +18,7 @@ export type PushRunSummary = {
 };
 
 /** How long a push service keeps a message for a phone that is off. */
-const TTL_SECONDS: Record<PushSlotValue, number> = { MORNING: 6 * 3600, EVENING: 3 * 3600 };
+export const TTL_SECONDS: Record<PushSlotValue, number> = { MORNING: 6 * 3600, EVENING: 3 * 3600 };
 const CONCURRENCY = 5;
 
 const jobAnimal = {

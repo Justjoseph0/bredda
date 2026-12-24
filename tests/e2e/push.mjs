@@ -639,6 +639,81 @@ async function switchLook(page) {
   check((await inbox(me.phone)).some((m) => m.data.body === "Did you check Tall_pig today?"), "6pm reminder still comes after push:me", (await inbox(me.phone)).map((m) => m.data.body));
 }
 
+// =============================================================================================
+// 7. scripts/push-text.ts: one message you write, to your own iPhone only
+// =============================================================================================
+{
+  const { spawnSync } = await import("node:child_process");
+  const ROOT = new URL("../../", import.meta.url).pathname;
+  const pushText = (args, typed = "send\n") => {
+    const r = spawnSync("npx", ["tsx", "scripts/push-text.ts", ...args], {
+      cwd: ROOT,
+      input: typed,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        DATABASE_URL: process.env.E2E_DATABASE_URL,
+        DATABASE_URL_UNPOOLED: process.env.E2E_DATABASE_URL,
+        VAPID_PUBLIC_KEY: process.env.E2E_VAPID_PUBLIC_KEY,
+        VAPID_PRIVATE_KEY: process.env.E2E_VAPID_PRIVATE_KEY,
+        VAPID_SUBJECT: "https://bredda.test",
+        PUSH_TEST_ORIGIN: process.env.E2E_PUSH_TEST_ORIGIN,
+        BREDDA_DB_TARGET: "",
+      },
+    });
+    return `${r.stdout}${r.stderr}`;
+  };
+  const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1";
+  const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15";
+  const device = async (f, kind, ua) => {
+    const ph = await makePhone(db, f, kind);
+    await db.query(`UPDATE "PushSubscription" SET "userAgent"=$2 WHERE id=$1`, [ph.phoneId, ua]);
+    return ph;
+  };
+  const T = lagosToday();
+  const me = await makeFarmer(db, e164("191"));
+  const iphone = await device(me, "apple", IPHONE);
+  const laptop = await device(me, "apple", MAC); // Safari on a Mac also goes through Apple
+  await makeJob(db, await makeAnimal(db, me.userId, { name: "JJ" }), "HEAT_CHECK", T);
+  const other = await makeFarmer(db, e164("192"));
+  const otherIphone = await device(other, "apple", IPHONE);
+  const local = (e) => `0${e.slice(4)}`;
+  const number = local(e164("191")).replace(/^(\d{4})(\d{3})(\d{4})$/, "$1 $2 $3").split(" ");
+
+  await clearPush();
+  let out = pushText([...number, "Check", "on", "JJ"], "no\n");
+  check(out.includes("2 with reminders on; 1 of them an iPhone") && out.includes(`iPhone ${iphone.phoneId.slice(-6).toLowerCase()}`), "push:text shows the one iPhone it will use", out);
+  check(out.includes("NOT SENT: you did not type send") && (await pushMessages()).length === 0, "push:text: nothing sent without typing send");
+  check(!/BEGIN|PRIVATE|127\.0\.0\.1:\d+\/|https:\/\/127/.test(out) && !out.includes(process.env.E2E_VAPID_PRIVATE_KEY) && !out.includes(process.env.E2E_VAPID_PUBLIC_KEY), "push:text prints no keys or push addresses");
+
+  out = pushText([...number, "Check", "on", "JJ"]);
+  check(/Apple answered: 201 \(accepted\)/.test(out), "push:text prints Apple's answer", out.split("\n").slice(-3).join(" / "));
+  const got = await inbox(iphone);
+  check(got.length === 1 && got[0].data.title === "Bredda" && got[0].data.body === "Check on JJ" && got[0].data.url === "/today", "the iPhone got: Bredda, Check on JJ", got.map((m) => m.data));
+  check(got[0]?.ttl === "21600" && got[0]?.urgency === "normal" && got[0]?.vapid, "sent like the 7am reminder: 6 hours, normal urgency, signed", { ttl: got[0]?.ttl, urgency: got[0]?.urgency });
+  check(/^bredda-message-\d+$/.test(got[0]?.data.tag ?? "") , "its own tag (not the morning or evening one)", got[0]?.data.tag);
+  check((await inbox(laptop)).length === 0 && (await inbox(otherIphone)).length === 0 && (await pushMessages()).length === 1, "not the laptop, not anyone else: one message in all");
+  check((await sendsFor(me.userId)).length === 0, "not recorded as a morning or evening reminder");
+
+  await runCron(BASE, "push-evening");
+  check((await inbox(iphone)).some((m) => m.data.body === "Did you check JJ today?"), "the 6pm reminder still comes", (await inbox(iphone)).map((m) => m.data.body));
+
+  // Two iPhones: it asks which one, and sends to that one only.
+  const iphone2 = await device(me, "apple", IPHONE);
+  await clearPush();
+  out = pushText([...number, "Hello"]);
+  check(out.includes("NOT SENT: 2 iPhones") && (await pushMessages()).length === 0, "two iPhones: asks which, sends nothing", out.split("\n").slice(-2).join(" / "));
+  out = pushText([...number, "--phone", iphone2.phoneId.slice(-6), "Hello"]);
+  check((await inbox(iphone2)).length === 1 && (await pushMessages()).length === 1, "--phone: only that iPhone", out.split("\n").slice(-3).join(" / "));
+
+  // No iPhone, and nothing to send.
+  const laptopOnly = await makeFarmer(db, e164("193"));
+  await device(laptopOnly, "apple", MAC);
+  out = pushText([...local(e164("193")).split(" "), "Hi"]);
+  check(out.includes("NOT SENT: no iPhone"), "only a laptop: refused", out.split("\n").slice(-2).join(" / "));
+  check(pushText([...number]).includes("Usage:"), "no text: shows how to use it");
+}
+
 await b.close();
 await db.end();
 done();

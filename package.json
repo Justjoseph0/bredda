@@ -22,7 +22,9 @@
     "reminder:check": "tsx scripts/reminder-check.ts",
     "reminder:check:live": "tsx scripts/live.ts reminder:check",
     "push:me": "tsx scripts/push-me.ts",
-    "push:me:live": "tsx scripts/live.ts push:me"
+    "push:me:live": "tsx scripts/live.ts push:me",
+    "push:text": "tsx scripts/push-text.ts",
+    "push:text:live": "tsx scripts/live.ts push:text"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

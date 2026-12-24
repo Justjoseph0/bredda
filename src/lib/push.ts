@@ -54,6 +54,28 @@ const MAX_FAILURES = 5;
  * `ttlSeconds`: how long the push service keeps it for a phone that is off. After that it is
  * dropped, so a 7am reminder never arrives at night.
  */
+/**
+ * Hands one message to the phone's push service, with the options every Bredda reminder uses.
+ * Returns the push service's answer; throws (with statusCode) when it refuses.
+ */
+export function deliver(
+  config: PushConfig,
+  phone: { endpoint: string; p256dh: string; auth: string },
+  payload: PushPayload,
+  ttlSeconds: number,
+) {
+  return webpush.sendNotification(
+    { endpoint: phone.endpoint, keys: { p256dh: phone.p256dh, auth: phone.auth } },
+    JSON.stringify(payload),
+    {
+      vapidDetails: { subject: config.subject, publicKey: config.publicKey, privateKey: config.privateKey },
+      TTL: ttlSeconds,
+      urgency: "normal",
+      timeout: 10_000,
+    },
+  );
+}
+
 export async function sendToPhone(
   prisma: PrismaClient,
   config: PushConfig,
@@ -63,16 +85,7 @@ export async function sendToPhone(
 ): Promise<PhoneResult> {
   let result: PhoneResult;
   try {
-    await webpush.sendNotification(
-      { endpoint: phone.endpoint, keys: { p256dh: phone.p256dh, auth: phone.auth } },
-      JSON.stringify(payload),
-      {
-        vapidDetails: { subject: config.subject, publicKey: config.publicKey, privateKey: config.privateKey },
-        TTL: ttlSeconds,
-        urgency: "normal",
-        timeout: 10_000,
-      },
-    );
+    await deliver(config, phone, payload, ttlSeconds);
     result = "sent";
   } catch (e) {
     const status = (e as { statusCode?: number }).statusCode;
