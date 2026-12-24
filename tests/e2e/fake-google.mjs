@@ -4,7 +4,7 @@
 // Test-only extras, never in the real service:
 //   GET  /_auths                 every sign-in that reached the page
 //   GET  /_tokens                every code exchange: { ok, error }
-//   POST /_mode?token=&tamper=   token: ok or down (HTTP 500); tamper: nonce, aud, iss or expired
+//   POST /_mode?token=&tamper=   token: ok or down (HTTP 500); tamper: nonce, aud, iss, expired or oldauth
 import http from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -95,6 +95,9 @@ export function startFakeGoogle(port) {
           email_verified: c.verified === "true",
           nonce: mode.tamper === "nonce" ? "not-the-nonce" : c.nonce,
           iat: now,
+          // When the person last typed their password. Google sends it when the app asked for
+          // max_age (signing in again); "oldauth" pretends that was an hour ago.
+          ...(c.max_age !== undefined ? { auth_time: mode.tamper === "oldauth" ? now - 3600 : now } : {}),
           exp: mode.tamper === "expired" ? now - 3600 : now + 3600,
         };
         tokens.push({ ok: true });

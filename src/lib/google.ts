@@ -54,7 +54,7 @@ async function origin(): Promise<string> {
   const proto = h.get("x-forwarded-proto") ?? (local ? "http" : "https");
   return `${proto}://${host}`;
 }
-const redirectUri = (base: string) => `${base}${COOKIE_PATH}/callback`;
+const redirectUri = (base: string, path = COOKIE_PATH) => `${base}${path}/callback`;
 
 // ---- Limits on new accounts (returning Google users are never limited) ----
 
@@ -90,29 +90,45 @@ export async function startGoogle(linkUserId: string | null): Promise<string | n
   if (!config) return null;
   if ((await hit(prisma, `google-start:ip:${await clientIp()}`, "hour")) > STARTS_PER_IP_HOUR) return null;
 
+  return begin(config, { cookie: COOKIE, path: COOKIE_PATH }, { linkUserId });
+}
+
+/** Where a sign-in flow keeps its cookie; Google comes back to `${path}/callback`. */
+export type GoogleFlow = { cookie: string; path: string };
+
+/**
+ * Remembers one sign-in (and sets its cookie) and returns Google's address. `reauth`: Google must
+ * ask for the password again (prompt=login, max_age=0) and say when it did (auth_time).
+ */
+export async function begin(
+  config: { clientId: string; secret: string },
+  flow: GoogleFlow,
+  data: { linkUserId?: string | null; adminStep?: "SIGN_IN" | "REAUTH"; adminSessionId?: string; backTo?: string },
+  { reauth = false }: { reauth?: boolean } = {},
+): Promise<string> {
   const token = random();
   const verifier = random();
   const nonce = random();
-  await prisma.googleLogin.create({ data: { tokenHash: sha256(token), verifier, nonce, linkUserId } });
-  (await cookies()).set(COOKIE, token, {
+  await prisma.googleLogin.create({ data: { tokenHash: sha256(token), verifier, nonce, ...data } });
+  (await cookies()).set(flow.cookie, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    path: COOKIE_PATH,
+    path: flow.path,
     maxAge: LOGIN_MINUTES * 60,
   });
 
   const url = new URL(endpoints().auth);
   url.search = new URLSearchParams({
     client_id: config.clientId,
-    redirect_uri: redirectUri(await origin()),
+    redirect_uri: redirectUri(await origin(), flow.path),
     response_type: "code",
     scope: "openid email",
     state: token,
     nonce,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
-    prompt: "select_account",
+    ...(reauth ? { prompt: "login", max_age: "0" } : { prompt: "select_account" }),
   }).toString();
   return url.toString();
 }
@@ -126,35 +142,45 @@ export type GoogleOutcome =
   | { to: "login"; google: Problem | "no-account" | GoogleLimit };
 type Problem = "cancelled" | "failed" | "expired" | "unverified" | "off";
 
-type Claims = { iss?: string; aud?: string | string[]; sub?: string; email?: string; email_verified?: boolean | string; nonce?: string; exp?: number };
+type Claims = { iss?: string; aud?: string | string[]; sub?: string; email?: string; email_verified?: boolean | string; nonce?: string; exp?: number; auth_time?: number };
 
-export async function finishGoogle(params: URLSearchParams): Promise<GoogleOutcome> {
+type GoogleRow = NonNullable<Awaited<ReturnType<typeof prisma.googleLogin.findUnique>>>;
+/** A checked answer from Google: the sign-in it belongs to and who signed in. */
+export type GoogleReturn =
+  | { ok: true; row: GoogleRow; sub: string; email: string; authTime: number | null }
+  | { ok: false; row: GoogleRow | null; problem: Problem };
+
+/**
+ * Checks Google's answer for the sign-in this browser started (its cookie), once only: the state,
+ * the code exchange, the ID token (issuer, audience, expiry, nonce) and a verified email.
+ */
+export async function claim(params: URLSearchParams, flow: GoogleFlow): Promise<GoogleReturn> {
   const config = googleConfig();
-  if (!config) return { to: "login", google: "off" };
+  if (!config) return { ok: false, row: null, problem: "off" };
 
   // The sign-in must be the one this browser started: the state Google returns is the cookie.
   const store = await cookies();
-  const token = store.get(COOKIE)?.value ?? "";
-  store.delete({ name: COOKIE, path: COOKIE_PATH });
+  const token = store.get(flow.cookie)?.value ?? "";
+  store.delete({ name: flow.cookie, path: flow.path });
   const state = params.get("state") ?? "";
-  if (!token || !same(token, state)) return { to: "login", google: "expired" };
+  if (!token || !same(token, state)) return { ok: false, row: null, problem: "expired" };
   const row = await prisma.googleLogin.findUnique({ where: { tokenHash: sha256(token) } });
-  if (!row) return { to: "login", google: "expired" };
-  const back = (google: Problem): GoogleOutcome => (row.linkUserId ? { to: "settings", google } : { to: "login", google });
+  if (!row) return { ok: false, row: null, problem: "expired" };
+  const fail = (problem: Problem): GoogleReturn => ({ ok: false, row, problem });
 
   // Used once only, even if the same answer from Google arrives twice.
   const claimed = await prisma.googleLogin.updateMany({
     where: { id: row.id, usedAt: null, createdAt: { gte: new Date(Date.now() - LOGIN_MINUTES * 60_000) } },
     data: { usedAt: new Date() },
   });
-  if (claimed.count !== 1) return back("expired");
+  if (claimed.count !== 1) return fail("expired");
 
-  if (params.get("error")) return back(params.get("error") === "access_denied" ? "cancelled" : "failed");
+  if (params.get("error")) return fail(params.get("error") === "access_denied" ? "cancelled" : "failed");
   const code = params.get("code");
-  if (!code) return back("failed");
+  if (!code) return fail("failed");
 
-  const claims = await exchange(code, row.verifier, config);
-  if (!claims) return back("failed");
+  const claims = await exchange(code, row.verifier, config, flow.path);
+  if (!claims) return fail("failed");
   const { issuers } = endpoints();
   const audOk = Array.isArray(claims.aud) ? claims.aud.includes(config.clientId) : claims.aud === config.clientId;
   if (
@@ -167,20 +193,26 @@ export async function finishGoogle(params: URLSearchParams): Promise<GoogleOutco
     !same(claims.nonce, row.nonce)
   ) {
     console.warn("[google] ID token refused");
-    return back("failed");
+    return fail("failed");
   }
-  if (claims.email_verified !== true && claims.email_verified !== "true") return back("unverified");
-  const sub = claims.sub;
-  const email = (claims.email ?? "").trim().toLowerCase() || null;
-  if (!email) return back("unverified");
+  if (claims.email_verified !== true && claims.email_verified !== "true") return fail("unverified");
+  const email = (claims.email ?? "").trim().toLowerCase();
+  if (!email) return fail("unverified");
+  return { ok: true, row, sub: claims.sub, email, authTime: typeof claims.auth_time === "number" ? claims.auth_time : null };
+}
 
-  if (row.linkUserId) return link(row.linkUserId, sub, email);
-  return logIn(sub, email);
+export async function finishGoogle(params: URLSearchParams): Promise<GoogleOutcome> {
+  const r = await claim(params, { cookie: COOKIE, path: COOKIE_PATH });
+  // An admin sign-in never logs a farmer in.
+  if (r.row?.adminStep) return { to: "login", google: "expired" };
+  if (!r.ok) return r.row?.linkUserId ? { to: "settings", google: r.problem } : { to: "login", google: r.problem };
+  if (r.row.linkUserId) return link(r.row.linkUserId, r.sub, r.email);
+  return logIn(r.sub, r.email);
 }
 
 /** Swaps Google's one-time code for the ID token. Straight from Google over HTTPS, so its claims
  *  are trusted without checking the signature (OpenID Connect Core 3.1.3.7). */
-async function exchange(code: string, verifier: string, config: { clientId: string; secret: string }): Promise<Claims | null> {
+async function exchange(code: string, verifier: string, config: { clientId: string; secret: string }, path: string): Promise<Claims | null> {
   try {
     const res = await fetch(endpoints().token, {
       method: "POST",
@@ -189,7 +221,7 @@ async function exchange(code: string, verifier: string, config: { clientId: stri
         code,
         client_id: config.clientId,
         client_secret: config.secret,
-        redirect_uri: redirectUri(await origin()),
+        redirect_uri: redirectUri(await origin(), path),
         grant_type: "authorization_code",
         code_verifier: verifier,
       }),

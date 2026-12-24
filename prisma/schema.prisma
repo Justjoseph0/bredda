@@ -297,17 +297,22 @@ enum CodePurpose {
 // The browser keeps a random token in a cookie and Google gets it back as "state"; only its hash
 // is stored. Kept here, not in the cookie, so nobody can edit what the sign-in is for.
 model GoogleLogin {
-  id         String    @id @default(cuid())
-  tokenHash  String    @unique
+  id             String     @id @default(cuid())
+  tokenHash      String     @unique
   // PKCE: proves the code from Google is used by the browser that asked for it.
-  verifier   String
+  verifier       String
   // Must come back inside Google's ID token.
-  nonce      String
+  nonce          String
   // Adding Google in Settings (after the PIN was typed): the account it is for. Null for log in.
-  linkUserId String?
-  linkUser   User?     @relation(fields: [linkUserId], references: [id], onDelete: Cascade)
-  usedAt     DateTime?
-  createdAt  DateTime  @default(now())
+  linkUserId     String?
+  linkUser       User?      @relation(fields: [linkUserId], references: [id], onDelete: Cascade)
+  // Admin sign-in: SIGN_IN, or REAUTH (signing in again before a risky action). Null for farmers.
+  adminStep      AdminStep?
+  // REAUTH: the admin login it renews, and the admin page to go back to.
+  adminSessionId String?
+  backTo         String?
+  usedAt         DateTime?
+  createdAt      DateTime   @default(now())
 
   @@index([createdAt])
   @@index([linkUserId])
@@ -411,4 +416,64 @@ enum PushResult {
   SENT
   GONE
   FAILED
+}
+
+// ---- Admin (/admin) -----------------------------------------------------------------------
+// Staff sign in with Google only, with emails the owner allows. Owners listed in the
+// ADMIN_OWNER_EMAILS setting are always owners. Nothing here is a farmer account.
+
+enum StaffRole {
+  OWNER
+  SUPPORT
+}
+
+enum AdminStep {
+  SIGN_IN
+  REAUTH
+}
+
+model Staff {
+  id           String         @id @default(cuid())
+  email        String         @unique
+  role         StaffRole
+  // Google's own ID for this person, saved at their first sign-in; later sign-ins must match.
+  googleSub    String?        @unique
+  addedByEmail String
+  createdAt    DateTime       @default(now())
+  removedAt    DateTime?
+  sessions     AdminSession[]
+}
+
+// One admin login (its own cookie, never a farmer's). 12 hours at most.
+model AdminSession {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  staffId   String
+  staff     Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  // When Google last asked this person to sign in again (needed before risky actions).
+  reauthAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([staffId])
+}
+
+// What staff did, and when. A database rule refuses any change or delete (see the migration),
+// so nobody can edit it, the app included. No link to the farmer, so it outlives a deleted account.
+model AdminAudit {
+  id          String    @id @default(cuid())
+  at          DateTime  @default(now())
+  staffEmail  String
+  staffRole   StaffRole
+  // signed_in, signed_out, reauth, pin_unlock, logout_phones, block, unblock, delete_account, ...
+  action      String
+  // The farmer it was about: their id (gone once the account is deleted) and a masked number.
+  farmerId    String?
+  farmerLabel String?
+  // A short plain-English note. Never a PIN, code, key or push address.
+  details     String?
+
+  @@index([at])
+  @@index([staffEmail, at])
+  @@index([action, at])
 }
