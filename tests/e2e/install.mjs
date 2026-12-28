@@ -112,7 +112,9 @@ async function walk(p, name, expected) {
   await p.fill("#name", "Adaeze"); await p.check("input[name=ageMode][value=age]", { force: true }); await p.fill("#ageYears", "2");
   // A new female opens on her page: the question comes first, never the guide on top of it.
   await p.click("button[type=submit]"); await p.waitForURL(/\/animals\/(?!new)[^/]+$/);
-  check(await p.getByRole("heading", { name: "When did you cross her?" }).isVisible(), "first animal saved: her page asks when she was crossed");
+  // Wait for her page to stream in (checking at once raced the page on a slow run).
+  const asked = await p.getByRole("heading", { name: "When did you cross her?" }).waitFor({ timeout: 15000 }).then(() => true, () => false);
+  check(asked, "first animal saved: her page asks when she was crossed");
   check(!(await guideShows(p, 2500)), "her page: no install guide on top of the question");
   await p.goto(`${BASE}/animals`);
   const t0 = Date.now();

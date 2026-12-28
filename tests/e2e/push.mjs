@@ -52,6 +52,12 @@ const shot = async (page, name) => {
 };
 
 const clearPush = () => fetch(`${PUSH}/messages`, { method: "DELETE" });
+/**
+ * The 7am message for one job on today's real date (sections 6 and 9): on a Sunday it is the
+ * week's summary instead, by design (push-messages.ts), so a run on a Sunday expects that.
+ */
+const IS_SUNDAY = new Date(`${lagosToday()}T12:00:00Z`).getUTCDay() === 0;
+const dailyMessage = (weekday, sunday) => (IS_SUNDAY ? `This week: 1 job. Today: ${sunday}.` : weekday);
 /** Messages the fake push service got for one phone, opened. */
 async function inbox(phoneRec) {
   const all = await pushMessages();
@@ -729,14 +735,14 @@ async function switchLook(page) {
   check(out.includes("Usage:"), "push:me with nothing: shows how to use it");
   check((await pushMessages()).length === 0, "none of these sent anything");
   out = pushMe(local(meNumber), "no\n");
-  check(out.includes("Job due:  yes") && out.includes("Check Tall_pig for heat today"), "push:me shows the job due", out);
+  check(out.includes("Job due:  yes") && out.includes(dailyMessage("Check Tall_pig for heat today", "check Tall_pig for heat")), "push:me shows the job due", out);
   check(out.includes("1 registered, 1 with a valid login") && out.includes("morning reminder not sent yet"), "push:me shows devices and today's state", out);
   check(out.includes("NOT SENT: you did not type send") && (await pushMessages()).length === 0, "push:me: nothing sent without typing send");
   check(!/BEGIN|PRIVATE|VAPID_PRIVATE_KEY=|127\.0\.0\.1:\d+\/push|https:\/\/127/.test(out) && !out.includes(process.env.E2E_VAPID_PRIVATE_KEY) && !out.includes(process.env.E2E_VAPID_PUBLIC_KEY), "push:me prints no keys or push addresses");
 
   out = pushMe(local(meNumber));
   check(out.includes("Sent to 1 device(s)"), "push:me sends after typing send", out.split("\n").slice(-4).join(" / "));
-  check((await inbox(me.phone)).map((m) => m.data.body).join() === "Check Tall_pig for heat today", "my phone got the 7am message", (await inbox(me.phone)).map((m) => m.data.body));
+  check((await inbox(me.phone)).map((m) => m.data.body).join() === dailyMessage("Check Tall_pig for heat today", "check Tall_pig for heat"), "my phone got the 7am message", (await inbox(me.phone)).map((m) => m.data.body));
   check((await inbox(other.phone)).length === 0 && (await sendsFor(other.userId)).length === 0, "the other farmer got nothing and has no record");
   check((await pushMessages()).length === 1, "exactly one message went out in all", (await pushMessages()).length);
 
@@ -880,7 +886,7 @@ async function switchLook(page) {
   check(morning.status === 200 && morning.body.birthAlarm?.sent >= 4, "7am: the birth alarm ran with the morning job", morning.body?.birthAlarm);
   const ja = (await inbox(a.phone)).find((m) => m.data.urgent);
   check(ja?.data.body === "URGENT: Get ready, Joy is due in 7 days" && ja.data.url === `/animals/${joy.id}` && ja.data.tag === `bredda-birth-${T}` && likeEveryMessage(ja), "Get ready day: URGENT, opens her page, high urgency, kept until midnight", ja?.data);
-  check((await ordinaryFor(a)).join() === "Check Kiki for heat today", "the other job stays in the ordinary message, without the birth", await ordinaryFor(a));
+  check((await ordinaryFor(a)).join() === dailyMessage("Check Kiki for heat today", "check Kiki for heat"), "the other job stays in the ordinary message, without the birth", await ordinaryFor(a));
   check((await urgentFor(bf)).join() === "URGENT: Has Bo given birth?" && (await ordinaryFor(bf)).length === 0, "birth 3 days late: URGENT: Has Bo given birth?, no second message about it", await inbox(bf.phone).then((m) => m.map((x) => x.data.body)));
   check((await urgentFor(c)).length === 0 && (await ordinaryFor(c)).join() === "Has Ci given birth?", "birth alarm off: only the ordinary reminder", await inbox(c.phone).then((m) => m.map((x) => x.data.body)));
   check((await urgentFor(d)).join() === "URGENT: Has Dee given birth? 1 more birth needs you." && (await inbox(d.phone))[0]?.data.url === "/today", "two births: the latest named, 1 more, opens Today", await urgentFor(d));

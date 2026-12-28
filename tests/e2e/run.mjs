@@ -21,12 +21,13 @@ import { startFakePush } from "./fake-push.mjs";
 import { startFakeTermii } from "./fake-termii.mjs";
 import { FAKE_VERIFYNOW, startFakeVerifyNow } from "./fake-verifynow.mjs";
 import { FAKE_GOOGLE, startFakeGoogle } from "./fake-google.mjs";
+import { startDbRelay } from "./db-relay.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const HERE = join(ROOT, "tests/e2e");
 const OUT = join(HERE, ".output");
 mkdirSync(OUT, { recursive: true });
-const PORTS = { db: 5544, app: 3918, weekAhead: 3920, sunday: 3921, monday: 3922, termii: 4999, push: 4998, verifynow: 4997, google: 4996 };
+const PORTS = { db: 5544, dbRelay: 5546, dbControl: 4995, app: 3918, weekAhead: 3920, sunday: 3921, monday: 3922, termii: 4999, push: 4998, verifynow: 4997, google: 4996 };
 // E2E_POSTGRES_PORT: use a real Postgres already running on this computer (user and password
 // "postgres") instead of PGlite, in a new database made for this run. PGlite cannot take many
 // connections at once, so the tests of requests arriving together need real Postgres.
@@ -35,6 +36,10 @@ const REAL_PG_DB = `bredda_e2e_${Date.now().toString(36)}`;
 const DB_URL = REAL_PG_PORT
   ? `postgresql://postgres:postgres@127.0.0.1:${REAL_PG_PORT}/${REAL_PG_DB}?sslmode=disable`
   : `postgresql://postgres:postgres@127.0.0.1:${PORTS.db}/postgres?sslmode=disable`;
+
+// The app reaches the database through a relay a suite can cut or freeze (db-relay.mjs), to test
+// what happens when the network drops. The suites' own database access goes straight to it.
+const APP_DB_URL = DB_URL.replace(/:\d+\//, `:${PORTS.dbRelay}/`);
 
 // Which server modes each suite has checks for. Modes run in this order: SMS first, because the
 // invite and closed checks replay requests captured in SMS mode.
@@ -58,6 +63,7 @@ const SUITES = {
   nav: ["invite"],
   "cron-sms": ["sms", "invite"],
   "birth-alarm": ["invite"],
+  "db-network": ["invite"],
 };
 const TERMII_ENV = { TERMII_API_KEY: "fake-key", TERMII_BASE_URL: `http://127.0.0.1:${PORTS.termii}`, TERMII_SENDER_ID: "Bredda" };
 // "Continue with Google" through the fake Google, in every mode but termii (which checks that
@@ -108,6 +114,10 @@ const SHARED = {
   PUSH_TEST_ORIGIN: `https://127.0.0.1:${PORTS.push}`,
   NODE_EXTRA_CA_CERTS: join(TLS_DIR, "cert.pem"),
   CRON_SECRET: "e2e-cron-secret",
+  // Check a pooled connection before reuse after 1.5 s idle instead of 30 s, so the suite that
+  // freezes the network does not have to wait (src/lib/db-pool.ts).
+  DB_CHECK_AFTER_IDLE_MS: "1500",
+  DB_QUERY_TIMEOUT_MS: "5000",
 };
 
 /** Days from today (in Nigeria) to the next given weekday (0 Sunday … 6 Saturday), 1 to 7. */
@@ -130,7 +140,7 @@ function appEnv(mode, extra = {}) {
     }
   }
   for (const name of Object.keys(env)) if (/database/i.test(name)) names.add(name);
-  for (const name of names) env[name] = DB_URL;
+  for (const name of names) env[name] = APP_DB_URL;
   for (const name of ["TERMII_API_KEY", "TERMII_BASE_URL", "TERMII_SENDER_ID", "INVITE_CODE", "SUPPORT_WHATSAPP", "CODE_SMS_DAILY_LIMIT", "CODE_SMS_IP_DAILY_LIMIT", "CRON_SECRET", "PUSH_TEST_ORIGIN"]) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VERIFYNOW_")) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VAPID_")) delete env[name];
@@ -142,7 +152,7 @@ function appEnv(mode, extra = {}) {
 }
 function assertLocal(env) {
   for (const [k, v] of Object.entries(env)) {
-    if (/database/i.test(k) && v !== DB_URL) fail(`Refusing to start: ${k} is not the local test database.`);
+    if (/database/i.test(k) && v !== APP_DB_URL) fail(`Refusing to start: ${k} is not the local test database.`);
   }
 }
 
@@ -241,6 +251,8 @@ for (const m of migrations) await db.query(readFileSync(join(ROOT, "prisma/migra
 await db.end();
 console.log(`Applied ${migrations.length} migrations.`);
 
+await startDbRelay(PORTS.dbRelay, PORTS.dbControl, { host: "127.0.0.1", port: REAL_PG_PORT ?? PORTS.db });
+
 // ---- 3. Build ----
 const next = join(ROOT, "node_modules/.bin/next");
 if (!skipBuild) {
@@ -286,6 +298,7 @@ for (const mode of ["sms", "termii", "invite", "closed"]) {
         ...process.env,
         E2E_MODE: mode,
         E2E_DATABASE_URL: DB_URL,
+        E2E_DB_CONTROL: `http://127.0.0.1:${PORTS.dbControl}`,
         E2E_SERVER_LOG: log,
         E2E_CRON_SECRET: SHARED.CRON_SECRET,
         // For scripts/push-me.ts, run by the push suite against the fake push service.

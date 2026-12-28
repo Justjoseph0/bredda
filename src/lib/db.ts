@@ -3,6 +3,7 @@ import pg from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 import { recordConnection, recordQuery } from "@/lib/perf";
+import { QUERY_TIMEOUT_MS, guardPool } from "@/lib/db-pool";
 
 type QueryFn = (...args: unknown[]) => unknown;
 
@@ -66,11 +67,15 @@ function createClient() {
     idleTimeoutMillis: 5 * 60_000,
     // Fail fast instead of hanging if Neon cannot be reached.
     connectionTimeoutMillis: 10_000,
+    // No answer in time: the connection is dropped instead of waiting forever (db-pool.ts).
+    query_timeout: QUERY_TIMEOUT_MS,
     // A few connections per server instance is plenty; Neon's pooler handles the rest.
     max: 5,
     keepAlive: true,
   });
 
+  // Never hand out a connection the network has dropped (see db-pool.ts), then count and time.
+  guardPool(pool, "app");
   instrument(pool);
   return new PrismaClient({ adapter: new PrismaPg(pool) });
 }
