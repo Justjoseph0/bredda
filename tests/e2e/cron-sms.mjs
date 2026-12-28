@@ -153,7 +153,8 @@ function daysOf(animalId, userId, myPhone, phoneE164) {
     await birthCard().getByText("We’ll ask you again tomorrow").waitFor();
     await p.waitForLoadState("networkidle");
   }
-  const asked = "Has Hope given birth?";
+  // Her birth alarm is on (the default): the phone question comes as its urgent message.
+  const asked = "URGENT: Has Hope given birth?";
   const askedSms = "Bredda: Sow Hope - has she given birth?";
 
   let got = await morning();

@@ -96,7 +96,8 @@ export function isBirthOverdue(
   animalType: AnimalTypeValue,
   todayIso: string,
 ): boolean {
-  return type === "BIRTH_DUE" && birthDateFor(dueIso, animalType) < todayIso;
+  // From the birth date itself: she may give birth that day (and the birth alarm asks it then).
+  return type === "BIRTH_DUE" && birthDateFor(dueIso, animalType) <= todayIso;
 }
 
 /** The day she was served, worked back from a birth reminder's due date. */
@@ -124,7 +125,7 @@ export function asksAboutBirth(
     (r.status === "PENDING" || r.status === "DONE") &&
     r.resultEventId === null &&
     status.dueDate !== null &&
-    status.dueDate < todayIso &&
+    status.dueDate <= todayIso &&
     birthDateFor(r.dueDate, animalType) === status.dueDate
   );
 }

@@ -35,6 +35,9 @@ model User {
   // Blocked by Bredda staff: cannot log in, gets no reminders. Unblocking clears both.
   blockedAt          DateTime?
   blockedReason      String?
+  // Birth alarm: 3 urgent phone reminders a day (7am, about 1pm, 6pm) on the "Get ready for birth"
+  // day, on the birth date and every day she is late, until answered that day. Settings turns it off.
+  birthAlarm         Boolean   @default(true)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -98,6 +101,7 @@ model Animal {
   // "Served" events where this animal was the male used.
   sireEvents     BreedingEvent[] @relation("SireEvents")
   reminders      Reminder[]
+  birthCalendars BirthCalendar[]
 
   @@unique([userId, tagNumber])
   @@index([userId, type])
@@ -370,6 +374,10 @@ model PushSubscription {
 enum PushSlot {
   MORNING
   EVENING
+  // The birth alarm: its own message 3 times a day (7am, about 1pm, 6pm), once each per farmer.
+  BIRTH_MORNING
+  BIRTH_MIDDAY
+  BIRTH_EVENING
 }
 
 // One reminder message per farmer per slot per day. The row is written before sending, and
@@ -420,6 +428,24 @@ enum PushKind {
   MORNING
   EVENING
   TEST
+  BIRTH_ALARM
+}
+
+// Dates a farmer put in their phone's calendar with "Put birth date in my phone calendar". When
+// her birth date changes (a new crossing date, not pregnant, a birth), these no longer match, and
+// Bredda tells the farmer to delete them from the calendar, until they say they did.
+model BirthCalendar {
+  id        String    @id @default(cuid())
+  animalId  String
+  animal    Animal    @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  // "Get ready for birth" day and the expected birth date, as put in the calendar.
+  readyDate DateTime  @db.Date
+  birthDate DateTime  @db.Date
+  addedAt   DateTime  @default(now())
+  // The farmer said they deleted them from the calendar (or the dates were replaced).
+  clearedAt DateTime?
+
+  @@index([animalId])
 }
 
 enum PushResult {

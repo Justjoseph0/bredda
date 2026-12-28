@@ -16,7 +16,10 @@ export async function GET(request: Request) {
   }
 
   const today = todayInNigeria();
+  // The birth alarm first (its own urgent message), then the ordinary one, which leaves its births out.
+  const birthAlarm = await measure("cron push-evening birth alarm", () => runPushSlot(prisma, "BIRTH_EVENING", today));
+  if (birthAlarm) console.log(`Birth alarm (evening) for ${today}:`, JSON.stringify(birthAlarm));
   const summary = await measure("cron push-evening", () => runPushSlot(prisma, "EVENING", today));
   if (summary) console.log(`Evening phone reminders for ${today}:`, JSON.stringify(summary));
-  return Response.json({ date: today, ...(summary ?? { skipped: "Phone reminders are not set up" }) });
+  return Response.json({ date: today, ...(summary ?? { skipped: "Phone reminders are not set up" }), ...(birthAlarm ? { birthAlarm } : {}) });
 }

@@ -2,7 +2,7 @@
 // imports only, so a script can run them too. They never read or change anything about SMS.
 import { Prisma, type PrismaClient } from "../generated/prisma/client";
 import { addDays } from "./breeding";
-import { buildPushMessage, type PushMessage, type PushSlotValue } from "./push-messages";
+import { birthAlarmJobs, buildBirthAlarm, buildPushMessage, type BirthAlarmSlotValue, type PushMessage, type PushSlotValue } from "./push-messages";
 import { pushConfig, sendToPhone } from "./push";
 
 export type PushRunSummary = {
@@ -33,15 +33,21 @@ const jobAnimal = {
   },
 };
 
-/** The message this farmer gets in this slot today (their due, late and coming jobs), or null. */
+const isBirthSlot = (slot: PushSlotValue | BirthAlarmSlotValue): slot is BirthAlarmSlotValue => slot.startsWith("BIRTH_");
+
+/**
+ * The message this farmer gets in this slot today, or null. The 7am and 6pm slots: their due,
+ * late and coming jobs. The birth alarm's slots: only the births it rings for (birth alarm on).
+ */
 export async function farmerMessage(
   prisma: PrismaClient,
   userId: string,
-  slot: PushSlotValue,
+  slot: PushSlotValue | BirthAlarmSlotValue,
   todayIso: string,
 ): Promise<PushMessage | null> {
   const today = new Date(`${todayIso}T00:00:00Z`);
-  const [dueOrLate, comingUp] = await Promise.all([
+  const [farmer, dueOrLate, comingUp] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { birthAlarm: true } }),
     prisma.reminder.findMany({
       where: {
         animal: { userId },
@@ -69,7 +75,10 @@ export async function farmerMessage(
       select: { id: true, type: true, dueDate: true, animal: jobAnimal },
     }),
   ]);
-  return buildPushMessage(slot, todayIso, { dueOrLate, comingUp });
+  const alarm = farmer?.birthAlarm ?? false;
+  if (isBirthSlot(slot)) return alarm ? buildBirthAlarm(todayIso, dueOrLate) : null;
+  const leaveOut = new Set(alarm ? birthAlarmJobs(todayIso, dueOrLate).map((r) => r.id) : []);
+  return buildPushMessage(slot, todayIso, { dueOrLate, comingUp }, { leaveOut });
 }
 
 /**
@@ -81,7 +90,7 @@ export async function farmerMessage(
  */
 export async function runPushSlot(
   prisma: PrismaClient,
-  slot: PushSlotValue,
+  slot: PushSlotValue | BirthAlarmSlotValue,
   todayIso: string,
   { onlyUserId }: { onlyUserId?: string } = {},
 ): Promise<PushRunSummary | null> {
@@ -131,8 +140,13 @@ export async function runPushSlot(
         throw e;
       }
 
-      const payload = { title: message.title, body: message.body, url: message.url, tag: `bredda-${todayIso}-${slot.toLowerCase()}` };
-      const results = await Promise.all(farmerPhones.map((p) => sendToPhone(prisma, config, p, payload, slot)));
+      // The birth alarm: one tag for the day, so each of its 3 messages replaces the last one on the
+      // phone but still rings again (urgent: see public/sw.js).
+      const payload = isBirthSlot(slot)
+        ? { title: message.title, body: message.body, url: message.url, tag: `bredda-birth-${todayIso}`, urgent: true }
+        : { title: message.title, body: message.body, url: message.url, tag: `bredda-${todayIso}-${slot.toLowerCase()}` };
+      const kind = isBirthSlot(slot) ? "BIRTH_ALARM" : slot;
+      const results = await Promise.all(farmerPhones.map((p) => sendToPhone(prisma, config, p, payload, kind)));
       const sent = results.filter((r) => r === "sent").length;
       summary.phonesSent += sent;
       summary.phonesGone += results.filter((r) => r === "gone").length;

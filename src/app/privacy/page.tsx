@@ -61,6 +61,10 @@ async function PrivacyText() {
         </li>
         <li>Your animals, their breeding records and the reminders made from them.</li>
         <li>
+          If you put a birth date in your phone calendar: which dates you added, so Bredda can tell you
+          when they change. Your calendar itself stays on your phone; Bredda cannot see or change it.
+        </li>
+        <li>
           For phone reminders: the address your phone&rsquo;s notification service gives Bredda, and your
           phone&rsquo;s browser name, for each phone that gets them. And a record of each reminder sent: its
           words, when it was sent to each phone and when that phone showed it, kept for 60 days.
@@ -131,7 +135,7 @@ async function PrivacyText() {
 
       <h2 className={h2}>Your choices</h2>
       <ul className={list}>
-        <li>{texts ? "Turn reminder texts and phone reminders on or off in Settings." : "Turn phone reminders on or off in Settings."}</li>
+        <li>{texts ? "Turn reminder texts, phone reminders and the birth alarm on or off in Settings." : "Turn phone reminders and the birth alarm on or off in Settings."}</li>
         <li>Remove Google in Settings, if you also log in with a phone number.</li>
         <li>
           To get a copy of your information, or to delete your account and everything in it, message us on WhatsApp.

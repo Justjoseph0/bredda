@@ -19,3 +19,16 @@ async function setReminderSmsImpl(enabled: boolean): Promise<SettingsResult> {
 export async function setReminderSms(enabled: boolean): Promise<SettingsResult> {
   return measure("action setReminderSms", () => setReminderSmsImpl(enabled));
 }
+
+// The birth alarm: 3 urgent phone reminders a day around a birth. The ordinary reminders stay.
+async function setBirthAlarmImpl(enabled: boolean): Promise<SettingsResult> {
+  if (typeof enabled !== "boolean") return { ok: false, error: "Something went wrong. Please try again." };
+  const user = await requireUser();
+  await prisma.user.update({ where: { id: user.id }, data: { birthAlarm: enabled }, select: { id: true } });
+  revalidatePath("/settings");
+  return { ok: true };
+}
+
+export async function setBirthAlarm(enabled: boolean): Promise<SettingsResult> {
+  return measure("action setBirthAlarm", () => setBirthAlarmImpl(enabled));
+}

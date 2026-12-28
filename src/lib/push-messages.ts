@@ -8,6 +8,8 @@ import { asksAboutBirth, birthDateFor, isBirthOverdue, jobDate, type ReminderTyp
 export const DAILY_LATE_LIMIT_DAYS = 7;
 
 export type PushSlotValue = "MORNING" | "EVENING";
+/** The birth alarm's three daily messages: 7am, about 1pm, 6pm. */
+export type BirthAlarmSlotValue = "BIRTH_MORNING" | "BIRTH_MIDDAY" | "BIRTH_EVENING";
 
 export type PushMessage = {
   title: string;
@@ -129,8 +131,16 @@ export type FarmerJobs = {
  * with that day's jobs, and any job more than 7 days late. Evening: only jobs due today that
  * are still not answered.
  */
-export function buildPushMessage(slot: PushSlotValue, todayIso: string, jobs: FarmerJobs): PushMessage | null {
-  const open = jobs.dueOrLate.filter((r) => jobState(r, todayIso) === "open").map((r) => toJob(r, todayIso));
+export function buildPushMessage(
+  slot: PushSlotValue,
+  todayIso: string,
+  jobs: FarmerJobs,
+  /** Jobs the birth alarm already covers today: left out here, so the farmer is not told twice. */
+  { leaveOut = new Set<string>() }: { leaveOut?: Set<string> } = {},
+): PushMessage | null {
+  const open = jobs.dueOrLate
+    .filter((r) => jobState(r, todayIso) === "open" && !leaveOut.has(r.id))
+    .map((r) => toJob(r, todayIso));
   const daysLate = (j: Job) => daysBetween(j.jobIso, todayIso);
   // "Not yet" on "Has she given birth?" asks again every day until answered, however late the birth.
   const daily = open.filter((j) => j.askingAgain || daysLate(j) <= DAILY_LATE_LIMIT_DAYS);
@@ -176,4 +186,39 @@ export function buildPushMessage(slot: PushSlotValue, todayIso: string, jobs: Fa
 /** Sunday in Nigeria, from today's date there. */
 export function isSunday(todayIso: string): boolean {
   return new Date(`${todayIso}T12:00:00Z`).getUTCDay() === 0;
+}
+
+// ---- Birth alarm --------------------------------------------------------------------------------
+
+/**
+ * The birth jobs the alarm rings for today: "Get ready for birth" on its own day (until marked
+ * done), and "Has she given birth?" from the birth date on, every day until Yes, or until "Not yet"
+ * for that day. Other days and other jobs stay with the ordinary 7am and 6pm messages.
+ */
+export function birthAlarmJobs(todayIso: string, dueOrLate: JobReminder[]): JobReminder[] {
+  return dueOrLate.filter((r) => {
+    if (r.type !== "BIRTH_DUE" || jobState(r, todayIso) !== "open") return false;
+    const dueIso = iso(r.dueDate);
+    return dueIso === todayIso || isBirthOverdue(r.type, dueIso, r.animal.type, todayIso);
+  });
+}
+
+/** "URGENT: Has Joy given birth?", most urgent first; with more, "2 more births need you." */
+export function buildBirthAlarm(todayIso: string, dueOrLate: JobReminder[]): PushMessage | null {
+  const jobs = birthAlarmJobs(todayIso, dueOrLate)
+    .map((r) => toJob(r, todayIso))
+    // Births that may have happened first (the latest first), then getting ready.
+    .sort((a, b) => Number(birthAsked(b, todayIso)) - Number(birthAsked(a, todayIso)) || a.jobIso.localeCompare(b.jobIso));
+  if (jobs.length === 0) return null;
+  const first = jobs[0];
+  const name = animalName(first.animal);
+  let text: string;
+  if (birthAsked(first, todayIso)) text = `Has ${name} given birth?`;
+  else {
+    const days = daysBetween(todayIso, birthDateFor(first.dueIso, first.animal.type));
+    text = `Get ready, ${name} is due ${days > 1 ? `in ${days} days` : days === 1 ? "tomorrow" : "today"}`;
+  }
+  const more = jobs.length - 1;
+  const body = `URGENT: ${text}${more ? ` ${plural(more, "more birth needs", "more births need")} you.` : ""}`;
+  return { title: "Bredda", body, url: urlFor(jobs), reminderIds: jobs.map((j) => j.id) };
 }

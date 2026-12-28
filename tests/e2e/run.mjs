@@ -60,6 +60,7 @@ const SUITES = {
   admin: ["invite"],
   "admin-overview": ["invite"],
   "admin-farmers": ["sms"],
+  "birth-alarm": ["invite"],
 };
 const TERMII_ENV = { TERMII_API_KEY: "fake-key", TERMII_BASE_URL: `http://127.0.0.1:${PORTS.termii}`, TERMII_SENDER_ID: "Bredda" };
 // "Continue with Google" through the fake Google, in every mode but termii (which checks that
@@ -140,7 +141,10 @@ function appEnv(mode, extra = {}) {
   for (const name of ["TERMII_API_KEY", "TERMII_BASE_URL", "TERMII_SENDER_ID", "INVITE_CODE", "SUPPORT_WHATSAPP", "CODE_SMS_DAILY_LIMIT", "CODE_SMS_IP_DAILY_LIMIT", "CRON_SECRET", "PUSH_TEST_ORIGIN", "ADMIN_OWNER_EMAILS", "ADMIN_TEST_ACCOUNTS"]) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VERIFYNOW_")) delete env[name];
   for (const name of Object.keys(env)) if (name.startsWith("VAPID_")) delete env[name];
-  for (const name of Object.keys(env)) if (name.startsWith("GOOGLE_")) delete env[name];
+  // Set to empty, not deleted: Next.js would read a deleted one back from .env (where the Google
+  // keys for the admin sign-in are), and the modes without Google keys would get them.
+  for (const name of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_TEST_ORIGIN"]) env[name] = "";
+  for (const name of Object.keys(env)) if (name.startsWith("GOOGLE_") && env[name] !== "") delete env[name];
   return { ...env, ...SHARED, ...(mode ? MODES[mode] : {}), ...extra };
 }
 function assertLocal(env) {

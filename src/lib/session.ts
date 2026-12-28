@@ -50,6 +50,8 @@ export type CurrentUser = {
   /** The Google account's email, when one is added. */
   googleEmail: string | null;
   reminderSmsEnabled: boolean;
+  /** Urgent phone reminders around a birth (on unless the farmer turned it off). */
+  birthAlarm: boolean;
   /** This login. Phone reminders belong to it, so they stop when it ends. */
   sessionId: string;
 };
@@ -64,7 +66,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     select: {
       id: true,
       expiresAt: true,
-      user: { select: { id: true, phone: true, googleEmail: true, reminderSmsEnabled: true, blockedAt: true } },
+      user: { select: { id: true, phone: true, googleEmail: true, reminderSmsEnabled: true, blockedAt: true, birthAlarm: true } },
     },
   });
   if (!session) return null;

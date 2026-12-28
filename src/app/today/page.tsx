@@ -7,6 +7,8 @@ import { DoneButton } from "@/components/DoneButton";
 import { NextStep } from "@/components/EmptyState";
 import { ShowMore } from "@/components/ShowMore";
 import { AboutYouCard } from "@/components/AboutYouCard";
+import { OldCalendarDates } from "@/components/animal/OldCalendarDates";
+import { calendarDates, oldCalendarDates } from "@/lib/birth-calendar";
 import { InstallPrompt } from "@/components/install/InstallPrompt";
 import { PushPrompt } from "@/components/push/PushPrompt";
 import { TimeZoneNote } from "@/components/TimeZoneNote";
@@ -17,7 +19,7 @@ import { measure } from "@/lib/perf";
 import { jobState } from "@/lib/push-messages";
 import { requireUser } from "@/lib/session";
 import { TYPE_LABELS, animalLabel, toIsoDate, todayInNigeria, type AnimalTypeValue } from "@/lib/animals";
-import { EVENT_LABELS, addDays, daysBetween, formatDate, type EventTypeValue } from "@/lib/breeding";
+import { EVENT_LABELS, addDays, computeStatus, daysBetween, formatDate, sortNewestFirst, type EventTypeValue } from "@/lib/breeding";
 import {
   RED_AFTER_DAYS_LATE,
   REMINDER_LABELS,
@@ -72,7 +74,7 @@ async function TodayListImpl() {
   // Today's jobs, the next 7 days, the very next reminder (shown only when the next
   // 7 days are empty) and the animal count (for the empty screen) don't depend on
   // each other, so load them together.
-  const [reminders, nextWeek, nextOne, animalCount, about] = await Promise.all([
+  const [reminders, nextWeek, nextOne, animalCount, about, calendars] = await Promise.all([
     prisma.reminder.findMany({
       where: {
         animal: { userId: user.id },
@@ -128,7 +130,22 @@ async function TodayListImpl() {
       where: { id: user.id },
       select: { profileAskedAt: true, animals: { orderBy: { createdAt: "asc" }, take: 1, select: { createdAt: true } } },
     }),
+    // Birth dates in the phone calendar that are still ahead: told to delete them if they changed.
+    prisma.animal.findMany({
+      where: { userId: user.id, birthCalendars: { some: { clearedAt: null, birthDate: { gte: dueBy } } } },
+      select: {
+        name: true,
+        tagNumber: true,
+        type: true,
+        breedingEvents: { select: { type: true, date: true, createdAt: true } },
+        birthCalendars: { where: { clearedAt: null }, select: { id: true, readyDate: true, birthDate: true, clearedAt: true } },
+      },
+    }),
   ]);
+  const oldDates = calendars.flatMap((a) => {
+    const due = computeStatus(sortNewestFirst(a.breedingEvents), a.type, today).dueDate;
+    return oldCalendarDates(a.birthCalendars, due ? calendarDates(due, a.type) : null, today).map((d) => ({ ...d, name: animalLabel(a) }));
+  });
   const upcoming = nextWeek.length > 0 ? nextWeek : nextOne ? [nextOne] : [];
 
   // A birth reminder asks "Has she given birth?" once her birth is overdue and her cycle
@@ -204,6 +221,12 @@ async function TodayListImpl() {
           href="/animals"
           button={upcoming.length > 0 ? "See my animals" : "Add a crossing"}
         />
+      )}
+
+      {oldDates.length > 0 && (
+        <div className="mt-6">
+          <OldCalendarDates items={oldDates} showName />
+        </div>
       )}
 
       {(rest.length > 0 || answered.length > 0) && (
