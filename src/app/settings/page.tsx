@@ -6,6 +6,7 @@ import { SunIcon } from "@/components/Icons";
 import { InstallSettings } from "@/components/install/InstallSettings";
 import { SubmitButton } from "@/components/LinkPending";
 import { SmsToggle } from "@/components/SmsToggle";
+import { BirthAlarmToggle } from "@/components/BirthAlarmToggle";
 import { PushSettings } from "@/components/push/PushSettings";
 import { GoogleSettings } from "@/components/google/GoogleSettings";
 import { TimeZoneNote } from "@/components/TimeZoneNote";
@@ -52,6 +53,12 @@ async function SettingsContentImpl() {
         <TimeZoneNote className="mb-3" />
         {/* Phone reminders (web push), for this phone. Hidden until the server has its keys. */}
         {push && <PushSettings />}
+        {/* The birth alarm comes as phone reminders, so only where they can be sent. */}
+        {push && (
+          <div className={`${card} mb-3 p-4`}>
+            <BirthAlarmToggle enabled={user.birthAlarm} />
+          </div>
+        )}
         {/* No SMS can be sent until Termii is set up, so the switch is hidden. The farmer's
             saved choice (reminderSmsEnabled) is kept as it is and applies once it is. */}
         {sms && phone && (

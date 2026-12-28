@@ -41,11 +41,12 @@ export function allowedEndpoint(endpoint: string): boolean {
   return url.protocol === "https:" && PUSH_HOSTS.some((h) => h.test(url.hostname));
 }
 
-export type PushPayload = { title: string; body: string; url: string; tag: string };
+/** `urgent`: the birth alarm. The phone keeps it on screen until tapped and rings again (public/sw.js). */
+export type PushPayload = { title: string; body: string; url: string; tag: string; urgent?: boolean };
 
 export type PhoneResult = "sent" | "gone" | "failed";
 
-export type PushKindValue = "MORNING" | "EVENING" | "TEST";
+export type PushKindValue = "MORNING" | "EVENING" | "TEST" | "BIRTH_ALARM";
 
 /** A phone is removed after this many failed sends in a row. */
 const MAX_FAILURES = 5;

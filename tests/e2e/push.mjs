@@ -147,6 +147,10 @@ async function farmerAt(number) {
   await makeJob(db, await makeAnimal(db, f15.userId, { name: "Ify" }), "PREGNANCY_CHECK", M);
   await makeJob(db, await makeAnimal(db, f15.userId, { name: "Joy" }), "BIRTH_DUE", M);
 
+  // These test the ordinary 7am and 6pm messages about births, so their birth alarm is off
+  // (section 9 tests the alarm).
+  await db.query(`UPDATE "User" SET "birthAlarm"=false WHERE id = ANY($1)`, [[f3, f4, f13, f14, f15].map((f) => f.userId)]);
+
   const f12 = await makeFarmer(db, e164("122"), { expired: true });
   const f12phone = await makePhone(db, f12);
   await makeJob(db, await makeAnimal(db, f12.userId, { name: "Tola" }), "HEAT_CHECK", M);
@@ -470,6 +474,20 @@ async function switchLook(page) {
         "the phone shows the message, with the animal's page as its link",
         shown,
       );
+
+      // The birth alarm: stays on screen until tapped, rings again for each of the day's messages.
+      await cdp.send("ServiceWorker.deliverPushMessage", {
+        origin: BASE,
+        registrationId: id,
+        data: JSON.stringify({ title: "Bredda", body: "URGENT: Has Rosie given birth?", url: `/animals/${rosie}`, tag: "bredda-birth-e2e", urgent: true }),
+      });
+      await p.waitForTimeout(1000);
+      const urgent = await p.evaluate(async () =>
+        (await (await navigator.serviceWorker.ready).getNotifications()).filter((x) => x.tag === "bredda-birth-e2e").map((x) => ({ body: x.body, requireInteraction: x.requireInteraction, renotify: x.renotify, silent: x.silent })),
+      );
+      check(urgent.length === 1 && urgent[0].body === "URGENT: Has Rosie given birth?" && urgent[0].requireInteraction === true && urgent[0].renotify === true && urgent[0].silent !== true, "birth alarm on the phone: stays until tapped, rings again, never silent", urgent);
+      const ordinary = await p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).filter((x) => x.tag === "bredda-e2e").map((x) => x.requireInteraction));
+      check(ordinary.length === 1 && ordinary[0] === false, "an ordinary reminder does not stay on screen", ordinary);
 
       // "Shown": the worker sends the message's token back after showing it.
       const { createHash, randomBytes } = await import("node:crypto");
@@ -824,6 +842,72 @@ async function switchLook(page) {
   check(lines.some((l) => /EVENING .*sent .*\(accepted\); NOT shown/.test(l)), "reminder:check: a message not shown says so", lines);
   check(lines.some((l) => /TEST .*sent .*\(accepted\)/.test(l)), "reminder:check: the test is listed too", lines);
   check(!/https?:\/\/127|\/push\/|tokenHash|[a-f0-9]{64}/.test(out), "reminder:check prints no push address or token", out.slice(0, 200));
+}
+
+// =============================================================================================
+// 9. Birth alarm: 3 urgent messages (7am, about 1pm, 6pm) on "Get ready for birth" day, the birth
+//    date and every day late, until answered that day. Other jobs stay in the ordinary message.
+// =============================================================================================
+{
+  const T = lagosToday();
+  const urgentFor = async (f) => (await inbox(f.phone)).filter((m) => m.data.urgent === true).map((m) => m.data.body);
+  const ordinaryFor = async (f) => (await inbox(f.phone)).filter((m) => m.data.urgent !== true).map((m) => m.data.body);
+  /** A pig crossed `daysAgo` days ago (pigs: born 114 days after, "Get ready" 7 days before). */
+  async function sow(f, name, daysAgo, opts = {}) {
+    const id = await makeAnimal(db, f.userId, { name });
+    await makeEvent(db, id, "SERVED", addDays(T, -daysAgo));
+    const job = await makeJob(db, id, "BIRTH_DUE", addDays(T, 107 - daysAgo), opts);
+    return { id, job };
+  }
+  const a = await farmerAt("171"); // "Get ready" today, and a heat check today
+  const joy = await sow(a, "Joy", 107);
+  await makeJob(db, await makeAnimal(db, a.userId, { name: "Kiki" }), "HEAT_CHECK", T);
+  const bf = await farmerAt("172"); // birth 3 days late, "Get ready" already done
+  const bo = await sow(bf, "Bo", 117, { status: "DONE" });
+  const c = await farmerAt("173"); // the same, birth alarm off
+  await sow(c, "Ci", 117, { status: "DONE" });
+  await db.query(`UPDATE "User" SET "birthAlarm"=false WHERE id=$1`, [c.userId]);
+  const d = await farmerAt("174"); // two births late
+  await sow(d, "Dee", 118, { status: "DONE" });
+  await sow(d, "Dot", 115, { status: "DONE" });
+  const e = await farmerAt("175"); // her birth date is today
+  const ebi = await sow(e, "Ebi", 114, { status: "DONE" });
+  const g = await farmerAt("176"); // birth in 3 days, "Get ready" done: not an alarm day
+  await sow(g, "Gold", 111, { status: "DONE" });
+
+  await clearPush();
+  const morning = await runCron(BASE, "push-morning");
+  check(morning.status === 200 && morning.body.birthAlarm?.sent >= 4, "7am: the birth alarm ran with the morning job", morning.body?.birthAlarm);
+  const ja = (await inbox(a.phone)).find((m) => m.data.urgent);
+  check(ja?.data.body === "URGENT: Get ready, Joy is due in 7 days" && ja.data.url === `/animals/${joy.id}` && ja.data.tag === `bredda-birth-${T}` && likeEveryMessage(ja), "Get ready day: URGENT, opens her page, high urgency, kept until midnight", ja?.data);
+  check((await ordinaryFor(a)).join() === "Check Kiki for heat today", "the other job stays in the ordinary message, without the birth", await ordinaryFor(a));
+  check((await urgentFor(bf)).join() === "URGENT: Has Bo given birth?" && (await ordinaryFor(bf)).length === 0, "birth 3 days late: URGENT: Has Bo given birth?, no second message about it", await inbox(bf.phone).then((m) => m.map((x) => x.data.body)));
+  check((await urgentFor(c)).length === 0 && (await ordinaryFor(c)).join() === "Has Ci given birth?", "birth alarm off: only the ordinary reminder", await inbox(c.phone).then((m) => m.map((x) => x.data.body)));
+  check((await urgentFor(d)).join() === "URGENT: Has Dee given birth? 1 more birth needs you." && (await inbox(d.phone))[0]?.data.url === "/today", "two births: the latest named, 1 more, opens Today", await urgentFor(d));
+  check((await urgentFor(e)).join() === "URGENT: Has Ebi given birth?", "her birth date: URGENT: Has Ebi given birth?", await urgentFor(e));
+  check((await inbox(g.phone)).length === 0, "birth in 3 days, Get ready done: no alarm", await inbox(g.phone).then((m) => m.map((x) => x.data.body)));
+  check((await deliveriesFor(bf.userId)).some((x) => x.kind === "BIRTH_ALARM"), "recorded as a birth alarm (for sent and shown)", await deliveriesFor(bf.userId));
+
+  // About 1pm: again, for everyone not answered yet. Never twice for one run.
+  check((await runCron(BASE, "birth-alarm", "wrong")).status === 401, "1pm job: refused without Vercel Cron's secret");
+  const midday = await runCron(BASE, "birth-alarm");
+  check(midday.status === 200 && midday.body.date === T, "1pm: the birth alarm job ran", midday.body);
+  for (const [f, label] of [[a, "Joy"], [bf, "Bo"], [d, "Dee"], [e, "Ebi"]]) {
+    check((await urgentFor(f)).length === 2, `1pm: ${label}'s farmer gets the second urgent message`, await urgentFor(f));
+  }
+  check((await urgentFor(c)).length === 0, "1pm: birth alarm off, nothing");
+  const again = await runCron(BASE, "birth-alarm");
+  check(again.body.sent === 0 && (await urgentFor(a)).length === 2, "1pm job run twice: nothing sent twice", again.body);
+
+  // Answered: Joy's "Get ready" done; Not yet for Bo. 6pm: no alarm for them, still for the others.
+  await db.query(`UPDATE "Reminder" SET status='DONE', "completedAt"=now() WHERE id=$1`, [joy.job]);
+  await db.query(`UPDATE "Reminder" SET "snoozedUntil"=$2 WHERE id=$1`, [bo.job, addDays(T, 1)]);
+  await runCron(BASE, "push-evening");
+  check((await urgentFor(a)).length === 2, "6pm: Get ready marked done, no more alarm today", await urgentFor(a));
+  check((await urgentFor(bf)).length === 2, "6pm: answered Not yet, no more alarm today", await urgentFor(bf));
+  check((await urgentFor(d)).length === 3 && (await urgentFor(e)).length === 3, "6pm: not answered, the third urgent message", { d: await urgentFor(d), e: await urgentFor(e) });
+  check((await ordinaryFor(a)).includes("Did you check Kiki for heat today?"), "6pm: the ordinary reminder for the other job still comes", await ordinaryFor(a));
+  void ebi;
 }
 
 await b.close();

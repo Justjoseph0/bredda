@@ -13,6 +13,9 @@ import { ReminderItem } from "@/components/ReminderItem";
 import { CrossQuestion } from "@/components/animal/CrossQuestion";
 import { SavedNote } from "@/components/animal/SavedNote";
 import { Timeline } from "@/components/animal/Timeline";
+import { BirthCalendarButton } from "@/components/animal/BirthCalendarButton";
+import { OldCalendarDates } from "@/components/animal/OldCalendarDates";
+import { alreadyAdded, calendarDates, oldCalendarDates } from "@/lib/birth-calendar";
 import { EarTag } from "@/components/landing/EarTag";
 import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
@@ -150,6 +153,8 @@ async function AnimalDetailsImpl({
             sourceEvent: { select: { type: true } },
           },
         },
+        // Birth dates put in the phone calendar, to say when they no longer match.
+        birthCalendars: { select: { id: true, readyDate: true, birthDate: true, clearedAt: true } },
       },
     }),
     prisma.animal.findMany({
@@ -165,6 +170,9 @@ async function AnimalDetailsImpl({
   const isFemale = animal.sex === "FEMALE";
   const events = sortNewestFirst(animal.breedingEvents);
   const status = isFemale ? computeStatus(events, animal.type, today) : null;
+  // Her birth dates now (for the phone calendar), and any old ones still in it.
+  const birthDates = status?.dueDate ? calendarDates(status.dueDate, animal.type) : null;
+  const oldDates = oldCalendarDates(animal.birthCalendars, birthDates, today).map((d) => ({ ...d, name: label }));
 
   // Her jobs, soonest first; "Has she given birth?" counts from her expected birth date.
   const jobs = animal.reminders
@@ -285,6 +293,7 @@ async function AnimalDetailsImpl({
         </div>
 
         <div className="mt-3 space-y-3">
+          <OldCalendarDates items={oldDates} />
           {saved && (
             <SavedNote
               eventId={saved.id}
@@ -361,6 +370,16 @@ async function AnimalDetailsImpl({
                 </div>
               )}
             </section>
+          )}
+
+          {/* Her birth is ahead: put the dates in the phone calendar. */}
+          {status && !birthJob && birthDates && birthDates.birth > today && (
+            <BirthCalendarButton
+              animalId={animal.id}
+              ready={birthDates.ready}
+              birth={birthDates.birth}
+              added={alreadyAdded(animal.birthCalendars, birthDates)}
+            />
           )}
         </div>
       </div>

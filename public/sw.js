@@ -124,6 +124,7 @@ self.addEventListener("push", (event) => {
   const shown = typeof data.shown === "string" && /^[a-f0-9]{32}$/.test(data.shown) ? data.shown : null;
   event.waitUntil(
     (async () => {
+      const urgent = data.urgent === true;
       await self.registration.showNotification(data.title || "Bredda", {
         body: data.body || "Open Bredda to see today's jobs.",
         icon: "/icons/icon-192.png",
@@ -131,6 +132,11 @@ self.addEventListener("push", (event) => {
         tag: data.tag || "bredda",
         lang: "en",
         data: { url },
+        // The birth alarm. What phones do with it: Android (Chrome) keeps it on screen until tapped
+        // and sounds again for each of the day's 3 messages, with the sound the phone gives Bredda
+        // (Settings > Notifications). iPhone ignores these and uses its own notification settings.
+        // No phone lets a web app pick the sound; vibrate is ignored on Android 8 and later.
+        ...(urgent ? { requireInteraction: true, renotify: true, silent: false, vibrate: [400, 150, 400, 150, 800] } : {}),
       });
       if (!shown) return;
       try {

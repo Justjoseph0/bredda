@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/push-evening",
       "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/cron/birth-alarm",
+      "schedule": "0 12 * * *"
     }
   ]
 }
