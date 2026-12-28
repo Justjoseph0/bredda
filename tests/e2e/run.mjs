@@ -67,6 +67,7 @@ const SUITES = {
   "admin-farmers": ["sms"],
   "birth-alarm": ["invite"],
   "admin-pages": ["invite"],
+  "db-network": ["invite"],
 };
 const TERMII_ENV = { TERMII_API_KEY: "fake-key", TERMII_BASE_URL: `http://127.0.0.1:${PORTS.termii}`, TERMII_SENDER_ID: "Bredda" };
 // "Continue with Google" through the fake Google, in every mode but termii (which checks that
