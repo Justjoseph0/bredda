@@ -58,11 +58,17 @@ await adminSignIn(p, OWNER);
 await p.goto(`${BASE}/admin/messages`);
 await p.getByRole("heading", { level: 1, name: "Messages" }).waitFor();
 check((await p.locator('nav[aria-label="Admin"] a[href="/admin/messages"]').count()) >= 1, "menu: Messages");
+// A group with no filter would be everyone: a filter must be chosen.
+await p.fill("#m-title", "No filter");
+await p.fill("#m-text", "This must not go out.");
+await p.getByText("Choose at least one: an animal, a state or Not active.").waitFor();
+check(await p.getByRole("button", { name: "Check and send" }).isDisabled(), "a group with no filter: Check and send stays off");
 await p.selectOption("#m-type", "GOAT");
 await p.selectOption("#m-state", STATE);
+check((await p.getByText("Choose at least one: an animal, a state or Not active.").count()) === 0, "a filter chosen: the hint goes");
 const counts = p.locator("[data-counts]");
 await counts.filter({ hasText: "2 farmers" }).waitFor();
-check((await counts.innerText()).includes("2 farmers see it in Bredda · 1 phone on 1 farmer get a notification"), "counts: farmers in Bredda and phones apart; blocked and Kano left out", await counts.innerText());
+check((await counts.innerText()).includes("2 farmers see it in Bredda · 1 phone on 1 farmer gets a notification"), "counts: farmers in Bredda and phones apart; blocked and Kano left out", await counts.innerText());
 await p.fill("#m-title", "Goat vaccines");
 await p.fill("#m-text", "The vet visits Ado-Ekiti on Thursday. Bring your goats at 8am.");
 await p.selectOption("#m-opens", "/animals");
@@ -84,7 +90,8 @@ check((await row(p, "Goat vaccines").innerText()).includes("Test to you"), "the 
 await p.getByRole("button", { name: "Check and send" }).click();
 const confirm = p.getByRole("region", { name: /2 farmers will get/ });
 await confirm.waitFor();
-check((await confirm.innerText()).includes("1 phone get a notification · all 2 farmers see it inside Bredda") && (await confirm.innerText()).includes("You sent this to yourself first."), "check: the numbers, and that it was tested", await confirm.innerText());
+check((await confirm.innerText()).includes("Goats · Ekiti · goes out now"), "check: says who it is for", await confirm.innerText());
+check((await confirm.innerText()).includes("1 phone gets a notification · all 2 farmers see it inside Bredda") && (await confirm.innerText()).includes("You sent this to yourself first."), "check: the numbers, and that it was tested", await confirm.innerText());
 const sendBtn = confirm.getByRole("button", { name: "Send to 2 farmers" });
 check(await sendBtn.isDisabled(), "Send stays off until SEND is typed");
 await confirm.getByLabel("Type SEND to send it").fill("send");
@@ -135,6 +142,23 @@ await p.reload();
 r = await row(p, "Goat vaccines").innerText();
 check(/50% read \(1\)/.test(r), "table: 1 of 2 farmers read it in Bredda", r.replace(/\n/g, " | "));
 
+// ---- On Today, a late job comes first, the message from Bredda under it ----
+{
+  const goat = (await db.query(`SELECT id FROM "Animal" WHERE "userId"=$1`, [noPhone])).rows[0].id;
+  await db.query(`INSERT INTO "Reminder" (id, "animalId", type, "dueDate", status, "updatedAt") VALUES ('e2e_job_late_msg', $1, 'HEAT_CHECK', (now() AT TIME ZONE 'Africa/Lagos')::date - 3, 'PENDING', now())`, [goat]);
+  await db.query(`INSERT INTO "AdminMessage" (id, title, body, url, audience, "toLabel", timing, status, "createdByEmail", "sentAt") VALUES ('e2e_msg_late', 'Second news', 'After the job.', '/today', 'ONE', 'x', 'NOW', 'SENT', 'owner@bredda.test', now())`);
+  await db.query(`INSERT INTO "FarmerMessage" (id, "messageId", "userId") VALUES ('e2e_fm_late', 'e2e_msg_late', $1)`, [noPhone]);
+  await fp.goto(`${BASE}/today`);
+  const job = fp.getByRole("region", { name: "Do this first" });
+  const news = fp.getByRole("region", { name: "Message from Bredda" });
+  await news.waitFor();
+  await job.waitFor();
+  const jobFirst = await job.evaluate((j, n) => !!(j.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING), await news.elementHandle());
+  check(jobFirst, "Today: the late job first, the message from Bredda under it");
+  await shot(fp, "farmer-today-late-job-and-message", false);
+  await db.query(`DELETE FROM "Reminder" WHERE id='e2e_job_late_msg'`);
+}
+
 // ---- One farmer, from the farmer's page ----
 await p.goto(`${BASE}/admin/farmers/${kano.userId}`);
 await p.getByRole("link", { name: "Send a message" }).click();
@@ -169,6 +193,32 @@ await p.getByRole("button", { name: /^Schedule for/ }).click();
 await p.getByText("Sign in with Google again to message everyone.").waitFor();
 check((await p.getByRole("link", { name: "Sign in again" }).getAttribute("href")).startsWith("/api/admin/google/start?step=reauth"), "everyone without a fresh sign-in: Sign in again");
 await db.query(`UPDATE "AdminMessage" SET status='SCHEDULED', "cancelledAt"=NULL WHERE id=$1`, [everyone.id]);
+
+// A group that is every farmer gets the Everyone rules on the server: for a moment, every other
+// farmer is blocked, so Goats · Ekiti is everyone. The sign-in is still too old (above).
+const others = (await db.query(`SELECT id FROM "User" WHERE "blockedAt" IS NULL AND id <> ALL($1)`, [[withPhone.userId, noPhone]])).rows.map((r) => r.id);
+await db.query(`UPDATE "User" SET "blockedAt"=now() WHERE id = ANY($1)`, [others]);
+try {
+  await p.goto(`${BASE}/admin/messages`);
+  await p.selectOption("#m-type", "GOAT");
+  await p.selectOption("#m-state", STATE);
+  await p.fill("#m-title", "Every goat farmer");
+  await p.fill("#m-text", "This group is everyone right now.");
+  await counts.filter({ hasText: "2 farmers" }).waitFor();
+  await p.getByRole("button", { name: "Check and send" }).click();
+  await p.getByLabel("Type SEND to send it").fill("SEND");
+  await p.getByRole("button", { name: "Send to 2 farmers" }).click();
+  await p.getByText("This group is every farmer. Sign in with Google again to message everyone.").waitFor();
+  check((await db.query(`SELECT count(*)::int n FROM "AdminMessage" WHERE title='Every goat farmer'`)).rows[0].n === 0, "a group that is every farmer: the Everyone rules (fresh sign-in), nothing sent");
+  // With a fresh sign-in, still one a day: there is already one to everyone today.
+  await db.query(`UPDATE "AdminSession" SET "reauthAt" = now() AT TIME ZONE 'UTC'`);
+  await db.query(`UPDATE "AdminMessage" SET "sendDate" = (now() AT TIME ZONE 'Africa/Lagos')::date WHERE id=$1`, [everyone.id]);
+  await p.getByRole("button", { name: "Send to 2 farmers" }).click();
+  await p.getByText(/This group is every farmer, and there is already a message to everyone on that day/).waitFor();
+  check((await db.query(`SELECT count(*)::int n FROM "AdminMessage" WHERE title='Every goat farmer'`)).rows[0].n === 0, "a group that is every farmer: one a day with everyone");
+} finally {
+  await db.query(`UPDATE "User" SET "blockedAt"=NULL WHERE id = ANY($1)`, [others]);
+}
 
 // The 7am job sends it (its day moved to today, as if it were tomorrow morning).
 await db.query(`UPDATE "AdminMessage" SET "sendDate" = (now() AT TIME ZONE 'Africa/Lagos')::date WHERE id=$1`, [everyone.id]);

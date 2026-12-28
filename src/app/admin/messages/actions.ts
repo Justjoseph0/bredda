@@ -95,27 +95,38 @@ export async function sendToFarmers(raw: unknown): Promise<SendResult> {
   if (timing === "NOW" && isQuietTime()) {
     return { ok: false, error: "Nothing goes out between 9pm and 7am Lagos time. Choose “With the 7am reminders”." };
   }
+  if (a.to === "group" && !a.type && !a.state && !a.notActive) return { ok: false, error: "Choose at least one filter for a group, or choose Everyone." };
   const today = todayInNigeria();
   const sendDay = timing === "NOW" ? today : slotDate(timing, today);
+  const counts = await countAudience(prisma, audienceWhere(a, today));
+  if (counts.farmers === 0) return { ok: false, error: "Nobody is in this group. Change who gets it." };
+  // A group that reaches every farmer is a message to everyone: the same rules.
+  const reachesEveryone =
+    a.to === "everyone" || (a.to === "group" && counts.farmers >= (await prisma.user.count({ where: audienceWhere({ to: "everyone" }, today) })));
 
-  if (a.to === "everyone") {
+  if (reachesEveryone) {
     if (staff.role !== "OWNER") {
       await audit(staff, "refused_message_everyone");
-      return { ok: false, error: "Only the owner can message everyone." };
+      return { ok: false, error: a.to === "group" ? "This group is every farmer: only the owner can message everyone." : "Only the owner can message everyone." };
     }
-    if (!staff.freshSignIn) return { ok: false, error: "Sign in with Google again to message everyone.", reauth: reauthHref(PATH) };
+    if (!staff.freshSignIn) {
+      return { ok: false, error: a.to === "group" ? "This group is every farmer. Sign in with Google again to message everyone." : "Sign in with Google again to message everyone.", reauth: reauthHref(PATH) };
+    }
     const already = await prisma.adminMessage.count({
-      where: { audience: "EVERYONE", status: { not: "CANCELLED" }, sendDate: new Date(`${sendDay}T00:00:00Z`) },
+      where: {
+        status: { not: "CANCELLED" },
+        sendDate: new Date(`${sendDay}T00:00:00Z`),
+        OR: [{ audience: "EVERYONE" }, { filters: { path: ["reachesEveryone"], equals: true } }],
+      },
     });
-    if (already) return { ok: false, error: "There is already a message to everyone on that day. One a day at most." };
+    if (already) return { ok: false, error: `${a.to === "group" ? "This group is every farmer, and there" : "There"} is already a message to everyone on that day. One a day at most.` };
   }
 
   const toLabel = await labelFor(a);
   if (!toLabel) return { ok: false, error: "That farmer is no longer in Bredda." };
-  const counts = await countAudience(prisma, audienceWhere(a, today));
-  if (counts.farmers === 0) return { ok: false, error: "Nobody is in this group. Change who gets it." };
 
-  const filters = a.to === "one" ? { userId: a.userId } : a.to === "group" ? { type: a.type, state: a.state, notActive: a.notActive } : {};
+  const filters =
+    a.to === "one" ? { userId: a.userId } : a.to === "group" ? { type: a.type, state: a.state, notActive: a.notActive, reachesEveryone } : {};
   const m = await prisma.adminMessage.create({
     data: {
       ...msg,

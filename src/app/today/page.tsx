@@ -178,6 +178,8 @@ async function TodayListImpl() {
   ];
   const [first, ...rest] = open;
   const lateCount = open.filter((r) => jobDateOf(r, today) < today).length;
+  // A late job or a birth to answer comes before a message from Bredda.
+  const urgentFirst = !!first && (jobDateOf(first, today) < today || birthOverdue(first, today));
 
   const firstAnimal = about?.animals[0]?.createdAt;
   const askAbout = !!about && !about.profileAskedAt && !!firstAnimal && toIsoDate(new Date(firstAnimal.getTime() + 3600_000)) < today;
@@ -195,7 +197,7 @@ async function TodayListImpl() {
       {animalCount > 0 && <InstallPrompt />}
       {/* Offers phone reminders once a job is waiting or coming up (never with the install guide). */}
       {animalCount > 0 && <PushPrompt hasJobs={open.length > 0 || upcoming.length > 0} />}
-      {news && <MessageBanner id={news.id} title={news.message.title} body={news.message.body} />}
+      {news && !urgentFirst && <MessageBanner id={news.id} title={news.message.title} body={news.message.body} />}
       <p className="text-base font-bold uppercase tracking-wide text-muted">{dayName}</p>
       <h1 className="mb-5 text-4xl font-extrabold tracking-tight">
         {open.length === 0
@@ -204,7 +206,14 @@ async function TodayListImpl() {
       </h1>
 
       {first ? (
-        <FirstJob reminder={first} today={today} />
+        <>
+          <FirstJob reminder={first} today={today} />
+          {news && urgentFirst && (
+            <div className="mt-5">
+              <MessageBanner id={news.id} title={news.message.title} body={news.message.body} />
+            </div>
+          )}
+        </>
       ) : animalCount === 0 ? (
         <NextStep
           icon={<PlusIcon className="h-7 w-7" />}

@@ -92,7 +92,17 @@ export function MessageComposer({
     };
   }, [to, search]);
 
-  const ready = !!audience && title.trim().length > 0 && text.trim().length > 0 && (counts?.farmers ?? 0) > 0;
+  const noFilter = to === "group" && !type && !state && !notActive;
+  const ready = !!audience && !noFilter && title.trim().length > 0 && text.trim().length > 0 && (counts?.farmers ?? 0) > 0;
+  // Who it is for, in words: "Goats · Ekiti", "Everyone", the farmer.
+  const who =
+    to === "everyone"
+      ? "Everyone"
+      : to === "one"
+        ? (one?.label ?? "")
+        : [types.find((t) => t.value === type)?.label, state === "none" ? "No state given" : state, notActive ? "Not active for 14 days" : ""].filter(Boolean).join(" · ");
+  /** "1 phone gets", "3 phones get". */
+  const gets = (v: number) => (v === 1 ? "gets" : "get");
   const whenText = timing === "NOW" ? "goes out now" : `goes out ${when[timing].toLowerCase()}`;
 
   function test() {
@@ -209,11 +219,16 @@ export function MessageComposer({
                   : "Only the owner can message everyone."}
               </p>
             )}
+            {noFilter && (
+              <p className="mt-3 rounded-2xl bg-accent-50 p-3 text-base text-accent-900 ring-1 ring-accent-200">
+                Choose at least one: an animal, a state or Not active. To reach every farmer, choose Everyone.
+              </p>
+            )}
             <p className="mt-3 text-lg text-ink" aria-live="polite" data-counts>
               {counts && audience ? (
                 <>
                   <b className="font-extrabold">{plural(counts.farmers, "farmer")}</b>
-                  <span className="text-muted"> see it in Bredda · {plural(counts.phones, "phone")} on {plural(counts.farmersWithPhone, "farmer")} get a notification</span>
+                  <span className="text-muted"> see it in Bredda · {plural(counts.phones, "phone")} on {plural(counts.farmersWithPhone, "farmer")} {gets(counts.phones)} a notification</span>
                 </>
               ) : (
                 <span className="text-muted">{to === "one" ? "Choose a farmer" : "Counting…"}</span>
@@ -295,9 +310,9 @@ export function MessageComposer({
             {plural(counts.farmers, "farmer")} will get “{title.trim()}”
           </h2>
           <ul className="mt-2 space-y-1 text-lg text-ink">
-            <li>{to === "everyone" ? "Everyone" : to === "one" ? one?.label : "This group"} · {whenText}</li>
+            <li>{who} · {whenText}</li>
             <li>
-              {plural(counts.phones, "phone")} get a notification · all {plural(counts.farmers, "farmer")} see it inside Bredda
+              {plural(counts.phones, "phone")} {gets(counts.phones)} a notification · all {plural(counts.farmers, "farmer")} see it inside Bredda
             </li>
             <li className="text-muted">{tested === testKey ? "You sent this to yourself first." : "You have not sent this to yourself first."}</li>
           </ul>
