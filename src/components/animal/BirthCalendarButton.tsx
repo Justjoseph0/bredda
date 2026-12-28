@@ -1,8 +1,8 @@
 "use client";
 
 // "Put birth date in my phone calendar": iPhone gets the calendar file (one tap, alerts kept);
-// Android gets Google Calendar, one date at a time, with how to set the alert to 7am, and the file
-// for other calendar apps. What each phone does: src/lib/birth-calendar.ts.
+// Android gets Google Calendar, one date at a time (at 7:30, so its usual alert comes around 7am),
+// and the file for other calendar apps behind a small link. What each phone does: src/lib/birth-calendar.ts.
 import { useState, useSyncExternalStore } from "react";
 import { CalendarIcon, CheckIcon } from "@/components/Icons";
 import { currentPlatform } from "@/lib/install";
@@ -53,17 +53,16 @@ export function BirthCalendarButton({ animalId, ready, birth, added }: { animalI
               2. Birth · {day(birth)}
             </a>
           </div>
-          <div className="rounded-2xl bg-accent-50 p-3 text-base text-accent-900 ring-1 ring-accent-200">
-            <p className="font-bold">Google Calendar may remind you at another time.</p>
-            <p className="mt-1">To get it at 7am: tap Save, open the date in your calendar, tap the pencil, tap the reminder (like “30 minutes before”) and choose “At time of event”. Then Save.</p>
-          </div>
-          <p className="text-base text-muted">
-            Another calendar app?{" "}
-            <a href={href("ics")} onClick={() => setDone(true)} className="font-bold text-brand-800 underline decoration-2 underline-offset-4">
-              Download the calendar file
-            </a>{" "}
-            and open it. It keeps the 7am alerts.
-          </p>
+          <p className="text-base font-semibold text-ink">Your phone should remind you around 7am.</p>
+          <details className="text-base text-muted">
+            <summary className="cursor-pointer font-bold text-brand-800 underline decoration-2 underline-offset-4">Use another calendar app</summary>
+            <p className="mt-2">
+              <a href={href("ics")} onClick={() => setDone(true)} className="font-bold text-brand-800 underline decoration-2 underline-offset-4">
+                Download the calendar file
+              </a>{" "}
+              and open it. It keeps the 7am alerts.
+            </p>
+          </details>
         </div>
       )}
     </section>

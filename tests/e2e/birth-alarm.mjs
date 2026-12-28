@@ -62,14 +62,16 @@ await cal.getByRole("button", { name: "Put birth date in my phone calendar" }).c
 const readyLink = cal.getByRole("link", { name: new RegExp(`Get ready · ${dayMonth(ready)}`) });
 const birthLink = cal.getByRole("link", { name: new RegExp(`Birth · ${dayMonth(birth)}`) });
 check((await readyLink.count()) === 1 && (await birthLink.count()) === 1, "Android: one Google Calendar link per date");
-check((await cal.innerText()).includes("At time of event"), "Android: how to set the alert to 7am");
-check((await cal.getByRole("link", { name: "Download the calendar file" }).count()) === 1, "Android: the file too, for other calendar apps");
+check((await cal.innerText()).includes("Your phone should remind you around 7am.") && !(await cal.innerText()).includes("At time of event"), "Android: one line, no steps", await cal.innerText());
+check(!(await cal.getByRole("link", { name: "Download the calendar file" }).isVisible()), "Android: the file is tucked away");
 await shot(p, "birth-calendar-android-open", true);
+await cal.getByText("Use another calendar app").click();
+check(await cal.getByRole("link", { name: "Download the calendar file" }).isVisible(), "Android: Use another calendar app shows the file");
 
 // The Google link: noted, then Google Calendar's add page for that day at 7:00.
 const g = await p.request.get(`${BASE}${await birthLink.getAttribute("href")}`, { maxRedirects: 0 });
 const to = new URL(g.headers().location ?? "http://x");
-check(g.status() === 303 && to.host === "calendar.google.com" && to.searchParams.get("dates") === `${birth.replaceAll("-", "")}T070000/${birth.replaceAll("-", "")}T073000` && to.searchParams.get("text") === "Joy is due to give birth today", "Google Calendar: the birth date at 7:00, named", to.href);
+check(g.status() === 303 && to.host === "calendar.google.com" && to.searchParams.get("dates") === `${birth.replaceAll("-", "")}T073000/${birth.replaceAll("-", "")}T080000` && to.searchParams.get("text") === "Joy is due to give birth today", "Google Calendar: the birth date at 7:30 (its usual alert 30 minutes before: about 7am), named", to.href);
 check(JSON.stringify(await calendars(joy)) === JSON.stringify([{ r: ready, b: birth, c: null }]), "the dates are noted once", await calendars(joy));
 
 // The calendar file.

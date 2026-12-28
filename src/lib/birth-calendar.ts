@@ -3,8 +3,9 @@
 //
 // What phones do with it (checked, see the birth-alarm branch notes):
 // - iPhone: opening the .ics file shows "Add to Calendar"; the 7:00 alerts in the file are kept.
-// - Android: Google Calendar cannot open .ics files, so it gets one link per date instead, and uses
-//   its own default alert (often 30 minutes before) - the farmer is told how to change it.
+// - Android: Google Calendar cannot open .ics files, so it gets one link per date instead. It adds
+//   its own default alert, usually 30 minutes before, so those events start at 7:30: the alert
+//   comes around 7:00.
 //   Other calendar apps (Samsung's, for one) open the .ics file and keep its alerts.
 // Times are "floating" (no time zone): 7:00 on the phone's own clock, also outside Nigeria.
 import type { AnimalTypeValue } from "./animals";
@@ -73,12 +74,15 @@ export function buildIcs({ uid, name, animalType, dates, link, stamp }: { uid: s
   return lines.map(fold).join("\r\n") + "\r\n";
 }
 
-/** Google Calendar's "add this event" page, for one of the days (7:00 to 7:30 on the phone's clock). */
+/**
+ * Google Calendar's "add this event" page, for one of the days: 7:30 to 8:00 on the phone's clock,
+ * so Google Calendar's usual alert (30 minutes before) comes around 7:00.
+ */
 export function googleCalendarUrl(title: string, iso: string, link: string): string {
   const q = new URLSearchParams({
     action: "TEMPLATE",
     text: title,
-    dates: `${compact(iso)}T070000/${compact(iso)}T073000`,
+    dates: `${compact(iso)}T073000/${compact(iso)}T080000`,
     details: `Open Bredda: ${link}`,
   });
   return `https://calendar.google.com/calendar/render?${q}`;
