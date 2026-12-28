@@ -67,7 +67,7 @@ await p.selectOption("#m-type", "GOAT");
 await p.selectOption("#m-state", STATE);
 check((await p.getByText("Choose at least one: an animal, a state or Not active.").count()) === 0, "a filter chosen: the hint goes");
 const counts = p.locator("[data-counts]");
-await counts.filter({ hasText: "2 farmers" }).waitFor();
+await counts.filter({ hasText: /(^|\s)2 farmers see/ }).waitFor();
 check((await counts.innerText()).includes("2 farmers see it in Bredda · 1 phone on 1 farmer gets a notification"), "counts: farmers in Bredda and phones apart; blocked and Kano left out", await counts.innerText());
 await p.fill("#m-title", "Goat vaccines");
 await p.fill("#m-text", "The vet visits Ado-Ekiti on Thursday. Bring your goats at 8am.");
@@ -163,8 +163,8 @@ check(/50% read \(1\)/.test(r), "table: 1 of 2 farmers read it in Bredda", r.rep
 await p.goto(`${BASE}/admin/farmers/${kano.userId}`);
 await p.getByRole("link", { name: "Send a message" }).click();
 await p.waitForURL(/\/admin\/messages\?to=/);
-await counts.filter({ hasText: "1 farmer" }).waitFor();
-check((await counts.innerText()).includes("1 farmer see it in Bredda · 1 phone on 1 farmer"), "one farmer, from her page: chosen, 1 farmer", await counts.innerText());
+await counts.filter({ hasText: /(^|\s)1 farmer sees/ }).waitFor();
+check((await counts.innerText()).includes("1 farmer sees it in Bredda · 1 phone on 1 farmer"), "one farmer, from her page: chosen, 1 farmer", await counts.innerText());
 
 // ---- Everyone: with the 7am reminders, one a day, a fresh Google sign-in ----
 await p.getByRole("radio", { name: "Everyone" }).click();
@@ -204,7 +204,7 @@ try {
   await p.selectOption("#m-state", STATE);
   await p.fill("#m-title", "Every goat farmer");
   await p.fill("#m-text", "This group is everyone right now.");
-  await counts.filter({ hasText: "2 farmers" }).waitFor();
+  await counts.filter({ hasText: /(^|\s)2 farmers see/ }).waitFor();
   await p.getByRole("button", { name: "Check and send" }).click();
   await p.getByLabel("Type SEND to send it").fill("SEND");
   await p.getByRole("button", { name: "Send to 2 farmers" }).click();
@@ -237,7 +237,7 @@ await p.selectOption("#m-state", STATE);
 await p.fill("#m-title", "Market day");
 await p.fill("#m-text", "Market day moves to Saturday this week.");
 await p.getByRole("radio", { name: "With the 6pm reminders" }).click();
-await counts.filter({ hasText: "2 farmers" }).waitFor();
+await counts.filter({ hasText: /(^|\s)2 farmers see/ }).waitFor();
 await p.getByRole("button", { name: "Check and send" }).click();
 await p.getByLabel("Type SEND to send it").fill("SEND");
 await p.getByRole("button", { name: /^Schedule for/ }).click();

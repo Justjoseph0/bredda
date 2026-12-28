@@ -51,7 +51,7 @@ const SUITES = {
   // Screenshots only (tests/e2e/.output/shot-*.png): run it by name, it is not in the full run.
   shots: ["sms"],
   "animal-shots": ["invite"],
-  "admin-design-shots": ["invite"],
+  "admin-overview-shots": ["invite"],
   settings: ["sms", "invite"],
   "animals-list": ["invite"],
   "animal-page": ["invite"],

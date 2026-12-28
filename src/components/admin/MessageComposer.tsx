@@ -122,7 +122,7 @@ export function MessageComposer({
     startTransition(async () => {
       const r = await sendToFarmers({ audience, title, body: text, url, timing, typed });
       if (r.ok) {
-        setNote({ tone: "ok", text: r.status === "sent" ? `Sent: ${plural(r.farmers, "farmer")} see it in Bredda, ${plural(r.phonesSent, "phone")} got it.` : `Scheduled: it ${whenText}.` });
+        setNote({ tone: "ok", text: r.status === "sent" ? `Sent: ${plural(r.farmers, "farmer")} ${r.farmers === 1 ? "sees" : "see"} it in Bredda, ${plural(r.phonesSent, "phone")} got it.` : `Scheduled: it ${whenText}.` });
         setStep("edit");
         setTyped("");
         setTitle("");
@@ -228,7 +228,7 @@ export function MessageComposer({
               {counts && audience ? (
                 <>
                   <b className="font-extrabold">{plural(counts.farmers, "farmer")}</b>
-                  <span className="text-muted"> see it in Bredda · {plural(counts.phones, "phone")} on {plural(counts.farmersWithPhone, "farmer")} {gets(counts.phones)} a notification</span>
+                  <span className="text-muted"> {counts.farmers === 1 ? "sees" : "see"} it in Bredda · {plural(counts.phones, "phone")} on {plural(counts.farmersWithPhone, "farmer")} {gets(counts.phones)} a notification</span>
                 </>
               ) : (
                 <span className="text-muted">{to === "one" ? "Choose a farmer" : "Counting…"}</span>
@@ -312,7 +312,7 @@ export function MessageComposer({
           <ul className="mt-2 space-y-1 text-lg text-ink">
             <li>{who} · {whenText}</li>
             <li>
-              {plural(counts.phones, "phone")} {gets(counts.phones)} a notification · all {plural(counts.farmers, "farmer")} see it inside Bredda
+              {plural(counts.phones, "phone")} {gets(counts.phones)} a notification · {counts.farmers === 1 ? "the farmer sees it" : `all ${plural(counts.farmers, "farmer")} see it`} inside Bredda
             </li>
             <li className="text-muted">{tested === testKey ? "You sent this to yourself first." : "You have not sent this to yourself first."}</li>
           </ul>

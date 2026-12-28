@@ -9,9 +9,7 @@ import { MENU_ICONS } from "./icons";
 export type NavItem = { href: string; label: string };
 
 function isCurrent(pathname: string, href: string) {
-  // DESIGN PREVIEW: the previews light up the page they stand for.
-  const path = pathname.replace(/^\/admin\/preview\/overview$/, "/admin").replace(/^\/admin\/preview\//, "/admin/");
-  return href === "/admin" ? path === "/admin" : path === href || path.startsWith(`${href}/`);
+  return href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
 function Links({ items, pathname }: { items: NavItem[]; pathname: string }) {

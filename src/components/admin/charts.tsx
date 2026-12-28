@@ -39,14 +39,17 @@ function useWidth() {
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 const n = (v: number) => v.toLocaleString("en-NG");
 
-/** Clean y ticks: 0 and up to 3 round steps above the largest value. */
+/**
+ * Clean y ticks, whole numbers only (these are counts: never 2.5 farmers): 0 and up to 4 steps of
+ * 1, 2, 5, 10, 20, 50… above the largest value.
+ */
 function ticks(max: number): number[] {
   if (max <= 0) return [0, 1];
-  const raw = max / 3;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
+  const raw = max / 4;
+  const mag = 10 ** Math.max(0, Math.floor(Math.log10(raw)));
+  const step = Math.max(1, [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag);
   const top = Math.ceil(max / step) * step;
-  return Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 100) / 100);
+  return Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
 }
 
 function Frame({ W, yTicks, top, labels, children, onLeave }: { W: number; yTicks: number[]; top: number; labels: { x: number; text: string }[]; children: React.ReactNode; onLeave: () => void }) {

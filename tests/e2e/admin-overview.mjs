@@ -260,6 +260,42 @@ await ph.waitForTimeout(300);
 const barTop = await ph.getByRole("button", { name: "Menu" }).evaluate((el) => el.getBoundingClientRect().top);
 check(barTop >= 0 && barTop < 40, "phone: the top bar stays on screen when scrolling", barTop);
 await ph.mouse.wheel(0, -3000);
+// ---- Needs attention: a daily job that did not run, a birth very late ----
+{
+  // Runs are noted from yesterday: three of yesterday's jobs ran, the 6pm one did not.
+  for (const job of ["send-reminders", "push-morning", "birth-alarm"]) {
+    await db.query(`INSERT INTO "CronRun" (id, job, date, "finishedAt") VALUES ($1, $2, $3, now()) ON CONFLICT (job, date) DO NOTHING`, [`e2e_run_${job}`, job, addDays(today, -1)]);
+  }
+  const sow = await farmer(ago(200));
+  const bisi = await makeAnimal(db, sow.userId, { name: "Late Bisi" });
+  await db.query(`INSERT INTO "BreedingEvent" (id, "animalId", type, date) VALUES ('e2e_event_latebisi', $1, 'SERVED', $2)`, [bisi, addDays(today, -125)]);
+  await makeJob(db, bisi, "BIRTH_DUE", addDays(today, -18), { status: "DONE" });
+  await lap.goto(`${BASE}/admin`);
+  const att = lap.getByRole("region", { name: "Needs attention" }).last();
+  await att.waitFor();
+  const text = await att.innerText();
+  check(text.includes("The 6pm phone reminders did not run yesterday"), "Needs attention: yesterday's 6pm job did not run", text.replace(/\n+/g, " | "));
+  check(!text.includes("7am phone reminders did not run yesterday") && !text.includes("1pm birth alarm did not run yesterday"), "…the jobs that ran are not listed", text.replace(/\n+/g, " | "));
+  check(/births? more than 7 days late/.test(text) && text.includes("Late Bisi"), "Needs attention: a birth more than 7 days late, by name", text.replace(/\n+/g, " | "));
+
+  // Charts: counts are whole numbers on every axis.
+  const ticks = await lap.locator("svg text").allInnerTexts();
+  check(ticks.filter((t) => /^[\d.,]+$/.test(t)).every((t) => !t.includes(".")), "charts: whole numbers only, never 2.5 farmers", ticks.filter((t) => /^[\d.,]+$/.test(t)));
+  // "Added an animal": says what it went down (or up) from.
+  const added = await lap.locator("[data-stat=added-animal]").innerText();
+  check(!/[▲▼]/.test(added) || /(up|down) from \d+% \(\d+ of \d+\)/.test(added) || /the same as/.test(added), "Added an animal: the arrow says from what", added.replace(/\n+/g, " | "));
+
+  // Phone: Needs attention above the numbers.
+  await ph.goto(`${BASE}/admin`);
+  await ph.locator("[data-stat=active]").waitFor();
+  const order = await ph.evaluate(() => {
+    const att = [...document.querySelectorAll('section[aria-label="Needs attention"]')].find((e) => e.getClientRects().length);
+    const tiles = document.querySelector('section[aria-label="Farmers"]');
+    return att && tiles ? att.getBoundingClientRect().top < tiles.getBoundingClientRect().top : null;
+  });
+  check(order === true, "phone: Needs attention comes before the number cards", order);
+}
+
 await lap.goto(`${BASE}/admin`);
 await lap.locator("[data-stat=farmers]").waitFor();
 await shot(lap, "admin-laptop-overview");

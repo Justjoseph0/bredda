@@ -605,3 +605,19 @@ model FarmerDay {
   @@id([userId, date])
   @@index([date])
 }
+
+// One row per daily job per day (Vercel Cron): when it started and finished, and what it did, so
+// the admin can tell a job that did not run (Vercel did not start it) from one that failed.
+model CronRun {
+  id         String    @id @default(cuid())
+  // send-reminders, push-morning, birth-alarm, push-evening
+  job        String
+  // The day in Nigeria.
+  date       DateTime  @db.Date
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  summary    Json?
+
+  @@unique([job, date])
+  @@index([date])
+}
