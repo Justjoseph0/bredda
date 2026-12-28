@@ -51,6 +51,7 @@ const SUITES = {
   // Screenshots only (tests/e2e/.output/shot-*.png): run it by name, it is not in the full run.
   shots: ["sms"],
   "animal-shots": ["invite"],
+  "admin-design-shots": ["invite"],
   settings: ["sms", "invite"],
   "animals-list": ["invite"],
   "animal-page": ["invite"],
@@ -67,6 +68,7 @@ const SUITES = {
   "admin-farmers": ["sms"],
   "birth-alarm": ["invite"],
   "admin-pages": ["invite"],
+  "admin-messages": ["invite"],
   "db-network": ["invite"],
 };
 const TERMII_ENV = { TERMII_API_KEY: "fake-key", TERMII_BASE_URL: `http://127.0.0.1:${PORTS.termii}`, TERMII_SENDER_ID: "Bredda" };

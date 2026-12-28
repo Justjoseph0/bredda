@@ -4,6 +4,7 @@ import { cronAuthorized } from "@/lib/cron-auth";
 import { measure } from "@/lib/perf";
 import { deleteOldCounters } from "@/lib/rate-limit";
 import { todayInNigeria } from "@/lib/animals";
+import { sendScheduledMessages } from "@/lib/farmer-messages";
 import { deleteOldPushSends, runPushSlot } from "@/lib/push-run";
 
 // Morning phone reminders (and the Sunday summary). Vercel Cron calls this every day at
@@ -22,6 +23,9 @@ export async function GET(request: Request) {
   if (birthAlarm) console.log(`Birth alarm (morning) for ${today}:`, JSON.stringify(birthAlarm));
   const summary = await measure("cron push-morning", () => runPushSlot(prisma, "MORNING", today));
   if (summary) console.log(`Morning phone reminders for ${today}:`, JSON.stringify(summary));
+  // Messages from Bredda staff waiting for this job ("with the 7am reminders").
+  const messages = await measure("cron push-morning messages", () => sendScheduledMessages(prisma, "MORNING", today));
+  if (messages.messages) console.log(`Staff messages with the morning job for ${today}:`, JSON.stringify(messages));
 
   // Daily tidy-up: old rate-limit counters, codes, phone reminder records and SMS records.
   const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000);
@@ -35,5 +39,5 @@ export async function GET(request: Request) {
     // Taps on "Continue with Google" are only needed for the 10 minutes a sign-in may take.
     googleLogins: (await prisma.googleLogin.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 60 * 60_000) } } })).count,
   };
-  return Response.json({ date: today, ...(summary ?? { skipped: "Phone reminders are not set up" }), ...(birthAlarm ? { birthAlarm } : {}), cleaned });
+  return Response.json({ date: today, ...(summary ?? { skipped: "Phone reminders are not set up" }), ...(birthAlarm ? { birthAlarm } : {}), messages, cleaned });
 }

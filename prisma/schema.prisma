@@ -51,6 +51,7 @@ model User {
   pushDeliveries PushDelivery[]
   googleLogins   GoogleLogin[]
   farmerDays     FarmerDay[]
+  messages       FarmerMessage[]
 }
 
 model Session {
@@ -418,7 +419,13 @@ model PushDelivery {
   result    PushResult?
   sentAt    DateTime          @default(now())
   shownAt   DateTime?
+  // The farmer tapped it on the phone (the phone sends the same token back).
+  tappedAt  DateTime?
+  // A message from Bredda staff (kind MESSAGE), for its sent, shown and tapped numbers.
+  messageId String?
+  message   AdminMessage?     @relation(fields: [messageId], references: [id], onDelete: SetNull)
 
+  @@index([messageId])
   @@index([userId, sentAt])
   @@index([phoneId, sentAt])
   @@index([sentAt])
@@ -429,6 +436,78 @@ enum PushKind {
   EVENING
   TEST
   BIRTH_ALARM
+  MESSAGE
+}
+
+// A message from Bredda staff to farmers: a phone notification to every phone signed up for
+// reminders, and a message inside Bredda (behind the bell) for every farmer it is for, so
+// farmers without notifications see it too. Sent now, or with the next 7am or 6pm reminders.
+model AdminMessage {
+  id             String          @id @default(cuid())
+  title          String
+  body           String
+  // The page tapping it opens: /today, /animals, /messages or /settings.
+  url            String
+  // ONE farmer, a GROUP (animal type, state, not active), EVERYONE, or TEST (staff's own accounts).
+  audience       MessageAudience
+  // Shown in the admin: "Pigs · Oyo", "Everyone", "Ngozi O. · 0803 ••• 3274", "Only you (test)".
+  toLabel        String
+  // The group's filters, or the one farmer: { userId?, type?, state?, notActive? }.
+  filters        Json?
+  timing         MessageTiming
+  // The day in Nigeria it goes out with the 7am or 6pm reminders (null: now).
+  sendDate       DateTime?       @db.Date
+  status         MessageStatus   @default(SCHEDULED)
+  createdByEmail String
+  createdAt      DateTime        @default(now())
+  sentAt         DateTime?
+  cancelledAt    DateTime?
+  // Filled when sent: farmers it is for (inside Bredda), phones the push service took, failed.
+  farmers        Int             @default(0)
+  phonesSent     Int             @default(0)
+  phonesFailed   Int             @default(0)
+
+  recipients FarmerMessage[]
+  deliveries PushDelivery[]
+
+  @@index([status, sendDate])
+  @@index([createdAt])
+}
+
+enum MessageAudience {
+  ONE
+  GROUP
+  EVERYONE
+  TEST
+}
+
+enum MessageTiming {
+  NOW
+  MORNING
+  EVENING
+}
+
+enum MessageStatus {
+  SCHEDULED
+  SENDING
+  SENT
+  CANCELLED
+}
+
+// One farmer's copy of a message, inside Bredda: read (opened in Bredda) or closed on Today.
+model FarmerMessage {
+  id          String       @id @default(cuid())
+  messageId   String
+  message     AdminMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime     @default(now())
+  readAt      DateTime?
+  // Closed on Today without opening it: no longer shown there, still unread behind the bell.
+  dismissedAt DateTime?
+
+  @@unique([messageId, userId])
+  @@index([userId, createdAt])
 }
 
 // Dates a farmer put in their phone's calendar with "Put birth date in my phone calendar". When

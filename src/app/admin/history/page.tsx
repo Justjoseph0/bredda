@@ -20,6 +20,11 @@ export const ACTION_LABELS: Record<string, string> = {
   unblocked: "Unblocked a farmer",
   deleted_account: "Deleted an account",
   refused_delete: "Tried to delete an account (not allowed)",
+  message_test: "Sent a message to themselves (test)",
+  message_sent: "Sent a message to farmers",
+  message_scheduled: "Scheduled a message to farmers",
+  message_cancelled: "Cancelled a scheduled message",
+  refused_message_everyone: "Tried to message everyone (not allowed)",
 };
 const label = (action: string) => ACTION_LABELS[action] ?? action.replace(/_/g, " ");
 

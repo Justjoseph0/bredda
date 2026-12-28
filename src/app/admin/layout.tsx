@@ -8,7 +8,8 @@ import { adminSignOut } from "./actions";
 export const metadata: Metadata = { title: "Admin · Bredda", robots: { index: false, follow: false } };
 
 // Pages not built yet stay out of the menu.
-const READY = new Set<string>(["/admin", "/admin/farmers", "/admin/history"]);
+// Pages not built yet stay out of the menu.
+const READY = new Set<string>(["/admin", "/admin/farmers", "/admin/messages", "/admin/history"]);
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -20,7 +21,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </Suspense>
       </div>
       <div className="min-w-0 flex-1">
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 lg:px-10 lg:py-10">{children}</main>
+        <main className="mx-auto w-full max-w-[1600px] px-4 py-6 lg:px-8 lg:py-8 2xl:px-10">{children}</main>
       </div>
     </div>
   );

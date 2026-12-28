@@ -4,11 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { LogoMark } from "@/components/Logo";
+import { MENU_ICONS } from "./icons";
 
 export type NavItem = { href: string; label: string };
 
 function isCurrent(pathname: string, href: string) {
-  return href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
+  // DESIGN PREVIEW: the previews light up the page they stand for.
+  const path = pathname.replace(/^\/admin\/preview\/overview$/, "/admin").replace(/^\/admin\/preview\//, "/admin/");
+  return href === "/admin" ? path === "/admin" : path === href || path.startsWith(`${href}/`);
 }
 
 function Links({ items, pathname }: { items: NavItem[]; pathname: string }) {
@@ -25,7 +28,8 @@ function Links({ items, pathname }: { items: NavItem[]; pathname: string }) {
                 current ? "bg-white/15 text-white" : "text-brand-100 hover:bg-white/10 hover:text-white"
               }`}
             >
-              <span aria-hidden className={`mr-3 h-6 w-1.5 rounded-full ${current ? "bg-accent-400" : "bg-transparent"}`} />
+              <span aria-hidden className={`mr-2 h-6 w-1 rounded-full ${current ? "bg-accent-400" : "bg-transparent"}`} />
+              <Icon href={href} current={current} />
               {label}
             </Link>
           </li>
@@ -33,6 +37,11 @@ function Links({ items, pathname }: { items: NavItem[]; pathname: string }) {
       })}
     </ul>
   );
+}
+
+function Icon({ href, current }: { href: string; current: boolean }) {
+  const I = MENU_ICONS[href as keyof typeof MENU_ICONS];
+  return I ? <I className={`mr-3 h-5 w-5 shrink-0 ${current ? "text-accent-300" : "text-brand-200"}`} /> : null;
 }
 
 function Brand({ small = false }: { small?: boolean }) {

@@ -46,7 +46,7 @@ export type PushPayload = { title: string; body: string; url: string; tag: strin
 
 export type PhoneResult = "sent" | "gone" | "failed";
 
-export type PushKindValue = "MORNING" | "EVENING" | "TEST" | "BIRTH_ALARM";
+export type PushKindValue = "MORNING" | "EVENING" | "TEST" | "BIRTH_ALARM" | "MESSAGE";
 
 /** A phone is removed after this many failed sends in a row. */
 const MAX_FAILURES = 5;
@@ -100,13 +100,15 @@ export async function sendToPhone(
   phone: { id: string; userId: string; endpoint: string; p256dh: string; auth: string },
   payload: PushPayload,
   kind: PushKindValue,
+  /** A message from Bredda staff: its deliveries count as its sent, shown and tapped. */
+  { messageId }: { messageId?: string } = {},
 ): Promise<PhoneResult> {
   let deliveryId: string | null = null;
   let shown: string | undefined;
   try {
     const token = randomBytes(16).toString("hex");
     const row = await prisma.pushDelivery.create({
-      data: { tokenHash: shownTokenHash(token), userId: phone.userId, phoneId: phone.id, kind },
+      data: { tokenHash: shownTokenHash(token), userId: phone.userId, phoneId: phone.id, kind, messageId },
       select: { id: true },
     });
     deliveryId = row.id;

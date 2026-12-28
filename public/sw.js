@@ -131,7 +131,8 @@ self.addEventListener("push", (event) => {
         badge: "/icons/badge-96.png",
         tag: data.tag || "bredda",
         lang: "en",
-        data: { url },
+        // The token comes back on a tap too, so Bredda knows the farmer tapped it.
+        data: { url, token: shown },
         // The birth alarm. What phones do with it: Android (Chrome) keeps it on screen until tapped
         // and sounds again for each of the day's 3 messages, with the sound the phone gives Bredda
         // (Settings > Notifications). iPhone ignores these and uses its own notification settings.
@@ -159,9 +160,20 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const path = (event.notification.data && event.notification.data.url) || "/today";
+  const token = event.notification.data && event.notification.data.token;
   const target = new URL(path, self.location.origin).href;
   event.waitUntil(
     (async () => {
+      // Tapped: tell Bredda (no login needed, the token is the proof). Never holds up opening.
+      if (typeof token === "string" && /^[a-f0-9]{32}$/.test(token)) {
+        fetch("/api/push/tapped", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ token }),
+          credentials: "omit",
+          keepalive: true,
+        }).catch(() => {});
+      }
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const mine = windows.find((w) => new URL(w.url).origin === self.location.origin);
       if (mine) {

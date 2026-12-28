@@ -1,3 +1,4 @@
+import { MessagesBell } from "@/components/MessagesBell";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AnimalIcon } from "@/components/AnimalIcon";
@@ -27,7 +28,7 @@ export const metadata = { title: "My animals · Bredda" };
 
 export default function AnimalsPage() {
   return (
-    <AppShell current="/animals">
+    <AppShell current="/animals" bell={<MessagesBell />}>
       <main>
         {/* Add is in the bottom bar, Log out is in Settings. */}
         <h1 className="mb-4 text-4xl font-extrabold tracking-tight">My animals</h1>

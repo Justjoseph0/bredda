@@ -16,8 +16,14 @@ const tabs = [
 
 /** The tab (or Settings) a screen belongs to. */
 function tabOf(pathname: string): AppTab | null {
-  if (pathname === "/today" || pathname === "/settings" || pathname === "/animals/new") return pathname;
-  if (pathname === "/animals" || pathname.startsWith("/animals/")) return "/animals";
+  if (
+    pathname === "/today" ||
+    pathname === "/settings" ||
+    pathname === "/animals/new"
+  )
+    return pathname;
+  if (pathname === "/animals" || pathname.startsWith("/animals/"))
+    return "/animals";
   return null;
 }
 
@@ -78,16 +84,19 @@ export function AppNav({ current: page }: { current: AppTab | null }) {
 export function AppShell({
   current,
   header = true,
+  bell,
   children,
 }: {
   current: AppTab | null;
   /** false: no logo row (an animal's page starts with its own Back and Edit row). */
   header?: boolean;
+  /** The Messages bell beside Settings (a server component: it shows how many are not read). */
+  bell?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <NavPending>
-      <Shell current={current} header={header}>
+      <Shell current={current} header={header} bell={bell}>
         {children}
       </Shell>
     </NavPending>
@@ -95,15 +104,18 @@ export function AppShell({
 }
 
 /** An animal's own page (not Add, not Edit): it has no logo row. */
-const isAnimalPage = (path: string) => /^\/animals\/[^/]+$/.test(path) && path !== "/animals/new";
+const isAnimalPage = (path: string) =>
+  /^\/animals\/[^/]+$/.test(path) && path !== "/animals/new";
 
 function Shell({
   current: page,
   header,
+  bell,
   children,
 }: {
   current: AppTab | null;
   header: boolean;
+  bell?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const onSettings = useCurrentTab(page) === "/settings";
@@ -115,21 +127,28 @@ function Shell({
       <div className="mx-auto min-h-dvh max-w-md px-4 pb-32 pt-3">
         {showHeader && (
           <header className="mb-4 flex h-14 items-center justify-between">
-            <Link href="/today" aria-label="Bredda, go to Today" className="-ml-1 rounded-xl p-1">
+            <Link
+              href="/today"
+              aria-label="Bredda, go to Today"
+              className="-ml-1 rounded-xl p-1"
+            >
               <Logo />
             </Link>
-            <Link
-              href="/settings"
-              aria-label="Settings"
-              aria-current={onSettings ? "page" : undefined}
-              className={`-mr-1 flex h-12 w-12 items-center justify-center rounded-full transition-colors active:bg-black/5 ${
-                onSettings ? "bg-brand-50 text-brand-800" : "text-muted"
-              }`}
-            >
-              <IconOrSpinner>
-                <GearIcon className="h-6 w-6" />
-              </IconOrSpinner>
-            </Link>
+            <div className="-mr-1 flex items-center gap-1">
+              {bell}
+              <Link
+                href="/settings"
+                aria-label="Settings"
+                aria-current={onSettings ? "page" : undefined}
+                className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors active:bg-black/5 ${
+                  onSettings ? "bg-brand-50 text-brand-800" : "text-muted"
+                }`}
+              >
+                <IconOrSpinner>
+                  <GearIcon className="h-6 w-6" />
+                </IconOrSpinner>
+              </Link>
+            </div>
           </header>
         )}
         <PendingPage>{children}</PendingPage>

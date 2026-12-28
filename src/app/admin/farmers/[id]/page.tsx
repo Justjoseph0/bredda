@@ -240,6 +240,11 @@ function Actions({ d, staff }: { d: Detail; staff: CurrentStaff }) {
       <h2 className="text-xl font-extrabold text-ink">Help this farmer</h2>
       <p className="mt-1 text-base text-muted">Each one says what will happen before anything changes.</p>
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap [&>a]:sm:w-auto [&>a]:whitespace-nowrap">
+        {!d.user.blockedAt && (
+          <Link href={`/admin/messages?to=${encodeURIComponent(id)}`} className={secondaryButton}>
+            Send a message
+          </Link>
+        )}
         {d.pinTrouble && (
           <Link href={confirmHref(id, "unlock")} className={secondaryButton}>
             Unlock PIN

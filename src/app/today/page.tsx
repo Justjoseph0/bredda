@@ -1,3 +1,5 @@
+import { MessagesBell } from "@/components/MessagesBell";
+import { MessageBanner } from "@/components/MessageBanner";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AnimalAvatar } from "@/components/AnimalIcon";
@@ -43,7 +45,7 @@ type AnimalRef = { id: string; name: string | null; tagNumber: string | null; ty
 
 export default function TodayPage({ searchParams }: PageProps<"/today">) {
   return (
-    <AppShell current="/today">
+    <AppShell current="/today" bell={<MessagesBell />}>
       <main>
         <Suspense fallback={null}>
           <WelcomeNote searchParams={searchParams} />
@@ -74,7 +76,7 @@ async function TodayListImpl() {
   // Today's jobs, the next 7 days, the very next reminder (shown only when the next
   // 7 days are empty) and the animal count (for the empty screen) don't depend on
   // each other, so load them together.
-  const [reminders, nextWeek, nextOne, animalCount, about, calendars] = await Promise.all([
+  const [reminders, nextWeek, nextOne, animalCount, about, calendars, news] = await Promise.all([
     prisma.reminder.findMany({
       where: {
         animal: { userId: user.id },
@@ -141,6 +143,12 @@ async function TodayListImpl() {
         birthCalendars: { where: { clearedAt: null }, select: { id: true, readyDate: true, birthDate: true, clearedAt: true } },
       },
     }),
+    // The newest message from Bredda not opened or closed yet.
+    prisma.farmerMessage.findFirst({
+      where: { userId: user.id, readAt: null, dismissedAt: null },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, message: { select: { title: true, body: true } } },
+    }),
   ]);
   const oldDates = calendars.flatMap((a) => {
     const due = computeStatus(sortNewestFirst(a.breedingEvents), a.type, today).dueDate;
@@ -187,6 +195,7 @@ async function TodayListImpl() {
       {animalCount > 0 && <InstallPrompt />}
       {/* Offers phone reminders once a job is waiting or coming up (never with the install guide). */}
       {animalCount > 0 && <PushPrompt hasJobs={open.length > 0 || upcoming.length > 0} />}
+      {news && <MessageBanner id={news.id} title={news.message.title} body={news.message.body} />}
       <p className="text-base font-bold uppercase tracking-wide text-muted">{dayName}</p>
       <h1 className="mb-5 text-4xl font-extrabold tracking-tight">
         {open.length === 0

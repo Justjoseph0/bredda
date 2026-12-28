@@ -40,7 +40,7 @@ export function readFilters(sp: Record<string, string | string[] | undefined>): 
 }
 
 /** Search by name, phone (any part, any format), Google email or animal name. */
-function searchWhere(q: string): Prisma.UserWhereInput | null {
+export function searchWhere(q: string): Prisma.UserWhereInput | null {
   if (!q) return null;
   const or: Prisma.UserWhereInput[] = [
     { name: { contains: q, mode: "insensitive" } },

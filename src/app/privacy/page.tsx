@@ -61,6 +61,10 @@ async function PrivacyText() {
         </li>
         <li>Your animals, their breeding records and the reminders made from them.</li>
         <li>
+          Messages Bredda sends you, and whether you read them in Bredda or tapped the notification on your
+          phone, so Bredda knows if messages reach farmers.
+        </li>
+        <li>
           If you put a birth date in your phone calendar: which dates you added, so Bredda can tell you
           when they change. Your calendar itself stays on your phone; Bredda cannot see or change it.
         </li>

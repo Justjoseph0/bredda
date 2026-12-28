@@ -23,8 +23,9 @@ export const ADMIN_PAGES = [
   { href: "/admin/farmers", label: "Farmers", owner: false },
   { href: "/admin/messages", label: "Messages", owner: false },
   { href: "/admin/reminders", label: "Reminders", owner: false },
+  { href: "/admin/animals", label: "Animals", owner: false },
   { href: "/admin/sms", label: "SMS", owner: false },
-  { href: "/admin/team", label: "Team", owner: true },
+  { href: "/admin/settings", label: "Settings", owner: true },
   { href: "/admin/history", label: "History", owner: false },
 ] as const;
 

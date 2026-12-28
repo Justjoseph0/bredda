@@ -9,12 +9,13 @@ import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
 import { requireUser } from "@/lib/session";
 import { ageInMonths, toIsoDate } from "@/lib/animals";
+import { MessagesBell } from "@/components/MessagesBell";
 
 export const metadata = { title: "Edit animal · Bredda" };
 
 export default function EditAnimalPage({ params }: PageProps<"/animals/[id]/edit">) {
   return (
-    <AppShell current="/animals">
+    <AppShell current="/animals" bell={<MessagesBell />}>
       <main>
         <h1 className="mb-5 text-3xl font-extrabold tracking-tight">Edit animal</h1>
         <Suspense fallback={<ListSkeleton label="Loading…" rows={3} />}>

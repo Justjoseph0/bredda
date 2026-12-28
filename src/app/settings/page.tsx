@@ -23,12 +23,13 @@ import { pushConfig } from "@/lib/push";
 import { requireUser } from "@/lib/session";
 import { termiiReady } from "@/lib/verification";
 import { verifyNowReady } from "@/lib/verifynow";
+import { MessagesBell } from "@/components/MessagesBell";
 
 export const metadata = { title: "Settings · Bredda" };
 
 export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
   return (
-    <AppShell current="/settings">
+    <AppShell current="/settings" bell={<MessagesBell />}>
       <main>
         <h1 className="mb-5 text-3xl font-extrabold tracking-tight">Settings</h1>
         <Suspense fallback={null}>
