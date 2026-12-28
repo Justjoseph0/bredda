@@ -260,6 +260,19 @@ await ph.waitForTimeout(300);
 const barTop = await ph.getByRole("button", { name: "Menu" }).evaluate((el) => el.getBoundingClientRect().top);
 check(barTop >= 0 && barTop < 40, "phone: the top bar stays on screen when scrolling", barTop);
 await ph.mouse.wheel(0, -3000);
+// ---- What just happened: the same thing back to back is one line ----
+{
+  const three = [await farmer(ago(300)), await farmer(ago(300)), await farmer(ago(300))];
+  for (const f of three) await makePhone(db, f);
+  await lap.goto(`${BASE}/admin`);
+  const feed = lap.locator("section", { has: lap.getByRole("heading", { name: "What just happened" }) });
+  await feed.waitFor();
+  const text = await feed.innerText();
+  // At least these 3 (another farmer's phone may have joined them just before), always one line.
+  const n = Number(text.match(/(\d+) farmers turned on phone reminders/)?.[1] ?? 0);
+  check(n >= 3 && (text.match(/turned on phone reminders/g) ?? []).length === 1, "What just happened: the farmers who turned on phone reminders, as one line", text.replace(/\n+/g, " | "));
+}
+
 // ---- Needs attention: a daily job that did not run, a birth very late ----
 {
   // Runs are noted from yesterday: three of yesterday's jobs ran, the 6pm one did not.

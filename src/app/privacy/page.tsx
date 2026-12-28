@@ -41,7 +41,7 @@ async function PrivacyText() {
   return (
     <>
       <h1 className="text-3xl font-extrabold tracking-tight">Privacy</h1>
-      <p className="mt-1 text-lg text-muted">Last updated 23 December 2026</p>
+      <p className="mt-1 text-lg text-muted">Last updated 28 December 2026</p>
       <p className="mt-4 text-lg leading-snug">
         This page says what Bredda keeps about you, why, for how long, and which companies handle it.
       </p>
@@ -59,7 +59,15 @@ async function PrivacyText() {
           If you use Google: your Google account&rsquo;s ID and email address. Bredda does not get your name, photo,
           contacts or Google password.
         </li>
+        <li>
+          Your name and state, only if you give them (&ldquo;About you&rdquo;). You can change or remove them in
+          Settings.
+        </li>
         <li>Your animals, their breeding records and the reminders made from them.</li>
+        <li>
+          The days you open Bredda (the date, and the time of your first visit that day), to count how many farmers
+          use Bredda. Kept while you have an account.
+        </li>
         <li>
           Messages Bredda sends you, and whether you read them in Bredda or tapped the notification on your
           phone, so Bredda knows if messages reach farmers.
@@ -79,7 +87,11 @@ async function PrivacyText() {
             : "A record of each SMS code asked for (the number and whether it was sent), kept for 90 days. "}
           Bredda never saves the codes themselves.
         </li>
-        <li>That you are logged in: a random key, kept in a cookie on your phone, for a year after your last visit.</li>
+        <li>
+          That you are logged in: a random key, kept in a cookie on your phone, for a year after your last visit.
+          And a second cookie that says you already opened Bredda today, so a visit is counted once a day.
+        </li>
+        <li>If Bredda ever blocks your account: when, and the reason.</li>
       </ul>
 
       <h2 className={h2}>Kept for a short time, to stop abuse</h2>
@@ -124,6 +136,16 @@ async function PrivacyText() {
           <strong>WhatsApp</strong> (Meta), only if you tap a WhatsApp button to message us.
         </li>
       </ul>
+
+      <h2 className={h2}>Who at Bredda can see it</h2>
+      <p className="text-lg leading-snug">
+        Bredda staff can open your account to help you, for example when you message us: your animals, their records
+        and reminders, your phones (by browser name), your logins, and the messages Bredda sent you. Staff never see
+        your PIN or any code. They can unlock your PIN after too many tries, log your phones out, block an account that
+        is misused, and delete your account when you ask. Staff can send messages to farmers, never between 9pm and
+        7am. Each time staff open your account or do something to it, it is written in a record nobody can change or
+        delete.
+      </p>
 
       <h2 className={h2}>What Bredda does not do</h2>
       <ul className={list}>

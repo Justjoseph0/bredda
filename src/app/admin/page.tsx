@@ -429,14 +429,17 @@ function Feed({ items, now }: { items: FeedItem[]; now: number }) {
             <li key={i} className="relative pl-6">
               <span className={`absolute top-1.5 left-0 h-4 w-4 rounded-full ring-4 ring-white ${DOTS[f.kind]}`} aria-hidden />
               <p className="text-base text-ink">
-                {f.href ? (
+                {!f.who ? (
+                  // Several farmers together: "8 farmers turned on phone reminders".
+                  <b className="font-extrabold">{f.what}</b>
+                ) : f.href ? (
                   <Link href={f.href} className="font-extrabold hover:underline">
                     {f.who}
                   </Link>
                 ) : (
                   <b className="font-extrabold">{f.who}</b>
-                )}{" "}
-                {f.what}
+                )}
+                {f.who && ` ${f.what}`}
               </p>
               <p className="text-sm font-semibold text-muted">{ago(f.at, now)}</p>
             </li>

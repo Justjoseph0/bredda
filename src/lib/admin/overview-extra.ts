@@ -143,6 +143,8 @@ export async function needsAttention(today: string, now = new Date()): Promise<A
 }
 
 export type FeedItem = { at: Date; who: string; what: string; kind: "farmer" | "animal" | "breeding" | "admin"; href?: string };
+/** What an item is, for putting the same things together: joined, phone, animal, SERVED… */
+type Raw = FeedItem & { group: string; userId?: string };
 
 const who = (u: { name: string | null; phone: string | null; googleEmail: string | null }) => u.name ?? maskPhone(u.phone) ?? maskEmail(u.googleEmail) ?? "A farmer";
 const EVENT_WHAT: Record<string, (a: string) => string> = {
@@ -154,24 +156,72 @@ const EVENT_WHAT: Record<string, (a: string) => string> = {
 };
 const animalName = (a: { name: string | null; tagNumber: string | null }) => a.name ?? `Tag ${a.tagNumber ?? "?"}`;
 
-/** The latest things farmers and staff did, newest first. */
+/** "8 farmers turned on phone reminders": what a run of the same thing says. */
+const GROUPED: Record<string, (count: number, farmers: number) => string> = {
+  joined: (c) => `${c} farmers joined Bredda`,
+  phone: (c, f) => `${f} farmers turned on phone reminders${c > f ? ` (${c} phones)` : ""}`,
+  animal: (c, f) => `${c} animals added${f > 1 ? ` by ${f} farmers` : ""}`,
+  SERVED: (c, f) => `${c} crossings saved${f > 1 ? ` by ${f} farmers` : ""}`,
+  GAVE_BIRTH: (c, f) => `${c} births recorded${f > 1 ? ` by ${f} farmers` : ""}`,
+  PREGNANCY_CONFIRMED: (c) => `${c} animals said to be pregnant`,
+  NOT_PREGNANT: (c) => `${c} animals said to be not pregnant`,
+  IN_HEAT: (c) => `${c} animals seen on heat`,
+};
+
+/** Puts back-to-back items of the same kind together, so one busy thing does not fill the list. */
+function grouped(items: Raw[]): FeedItem[] {
+  const out: FeedItem[] = [];
+  for (let i = 0; i < items.length; ) {
+    let j = i + 1;
+    while (j < items.length && items[j].group === items[i].group && GROUPED[items[i].group]) j++;
+    const run = items.slice(i, j);
+    if (run.length === 1) {
+      const r = run[0];
+      out.push({ at: r.at, who: r.who, what: r.what, kind: r.kind, href: r.href });
+    } else {
+      const farmers = new Set(run.map((r) => r.userId)).size;
+      const sameFarmer = farmers === 1 && run[0].href;
+      out.push({
+        at: run[0].at,
+        who: sameFarmer ? run[0].who : "",
+        what: sameFarmer && run[0].group === "animal" ? `added ${run.length} animals` : GROUPED[run[0].group](run.length, farmers),
+        kind: run[0].kind,
+        href: sameFarmer ? run[0].href : undefined,
+      });
+    }
+    i = j;
+  }
+  return out;
+}
+
+/** The latest things farmers and staff did, newest first, the same things together. */
 export async function recentFeed(limit = 8): Promise<FeedItem[]> {
   const excluded = await testAccountIds();
   const notTest = { id: { notIn: excluded } };
   const user = { select: { id: true, name: true, phone: true, googleEmail: true } };
+  // More of each than shown: runs of the same thing become one line.
+  const take = limit * 5;
   const [joined, animals, events, phones, staff] = await Promise.all([
-    prisma.user.findMany({ where: notTest, orderBy: { createdAt: "desc" }, take: limit, select: { id: true, name: true, phone: true, googleEmail: true, state: true, createdAt: true } }),
-    prisma.animal.findMany({ where: { user: notTest }, orderBy: { createdAt: "desc" }, take: limit, select: { name: true, tagNumber: true, createdAt: true, user } }),
-    prisma.breedingEvent.findMany({ where: { animal: { user: notTest } }, orderBy: { createdAt: "desc" }, take: limit, select: { type: true, createdAt: true, animal: { select: { name: true, tagNumber: true, user } } } }),
-    prisma.pushSubscription.findMany({ where: { user: notTest }, orderBy: { createdAt: "desc" }, take: limit, select: { createdAt: true, user } }),
-    prisma.adminAudit.findMany({ where: { action: { in: ["message_sent", "message_scheduled"] } }, orderBy: { at: "desc" }, take: limit, select: { at: true, staffEmail: true, details: true, action: true } }),
+    prisma.user.findMany({ where: notTest, orderBy: { createdAt: "desc" }, take, select: { id: true, name: true, phone: true, googleEmail: true, state: true, createdAt: true } }),
+    prisma.animal.findMany({ where: { user: notTest }, orderBy: { createdAt: "desc" }, take, select: { name: true, tagNumber: true, createdAt: true, user } }),
+    prisma.breedingEvent.findMany({ where: { animal: { user: notTest } }, orderBy: { createdAt: "desc" }, take, select: { type: true, createdAt: true, animal: { select: { name: true, tagNumber: true, user } } } }),
+    prisma.pushSubscription.findMany({ where: { user: notTest }, orderBy: { createdAt: "desc" }, take, select: { createdAt: true, user } }),
+    prisma.adminAudit.findMany({ where: { action: { in: ["message_sent", "message_scheduled"] } }, orderBy: { at: "desc" }, take, select: { at: true, staffEmail: true, details: true, action: true } }),
   ]);
-  const items: FeedItem[] = [
-    ...joined.map((u) => ({ at: u.createdAt, who: who(u), what: u.state ? `joined, from ${u.state}` : "joined Bredda", kind: "farmer" as const, href: `/admin/farmers/${u.id}` })),
-    ...animals.map((a) => ({ at: a.createdAt, who: who(a.user), what: `added ${animalName(a)}`, kind: "animal" as const, href: `/admin/farmers/${a.user.id}` })),
-    ...events.map((e) => ({ at: e.createdAt, who: who(e.animal.user), what: (EVENT_WHAT[e.type] ?? ((a: string) => `recorded ${a}`))(animalName(e.animal)), kind: "breeding" as const, href: `/admin/farmers/${e.animal.user.id}` })),
-    ...phones.map((p) => ({ at: p.createdAt, who: who(p.user), what: "turned on phone reminders", kind: "farmer" as const, href: `/admin/farmers/${p.user.id}` })),
-    ...staff.map((s) => ({ at: s.at, who: "Staff", what: (s.action === "message_sent" ? "sent " : "scheduled ") + (s.details ?? "a message"), kind: "admin" as const, href: "/admin/messages" })),
+  const items: Raw[] = [
+    ...joined.map((u) => ({ at: u.createdAt, who: who(u), what: u.state ? `joined, from ${u.state}` : "joined Bredda", kind: "farmer" as const, href: `/admin/farmers/${u.id}`, group: "joined", userId: u.id })),
+    ...animals.map((a) => ({ at: a.createdAt, who: who(a.user), what: `added ${animalName(a)}`, kind: "animal" as const, href: `/admin/farmers/${a.user.id}`, group: "animal", userId: a.user.id })),
+    ...events.map((e) => ({
+      at: e.createdAt,
+      who: who(e.animal.user),
+      what: (EVENT_WHAT[e.type] ?? ((a: string) => `recorded ${a}`))(animalName(e.animal)),
+      kind: "breeding" as const,
+      href: `/admin/farmers/${e.animal.user.id}`,
+      group: e.type,
+      userId: e.animal.user.id,
+    })),
+    ...phones.map((p) => ({ at: p.createdAt, who: who(p.user), what: "turned on phone reminders", kind: "farmer" as const, href: `/admin/farmers/${p.user.id}`, group: "phone", userId: p.user.id })),
+    ...staff.map((s) => ({ at: s.at, who: "Staff", what: (s.action === "message_sent" ? "sent " : "scheduled ") + (s.details ?? "a message"), kind: "admin" as const, href: "/admin/messages", group: `staff-${s.at.getTime()}` })),
   ];
-  return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
+  return grouped(items.sort((a, b) => b.at.getTime() - a.at.getTime())).slice(0, limit);
 }
