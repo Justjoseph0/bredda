@@ -2,6 +2,9 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import { setBirthAlarm } from "@/app/actions/settings";
+import { sendTestAlarm } from "@/app/actions/push";
+import { currentSubscription } from "@/lib/push-client";
+import { secondaryButton } from "./styles";
 import { BellIcon } from "./Icons";
 
 /** On/off for the birth alarm, like the SMS switch: the whole row is the tap target. */
@@ -10,6 +13,18 @@ export function BirthAlarmToggle({ enabled }: { enabled: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [test, setTest] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [testing, startTest] = useTransition();
+
+  /** One test alarm to this phone, 10 seconds later (the server waits). */
+  function sendTest() {
+    setTest(null);
+    startTest(async () => {
+      const sub = await currentSubscription().catch(() => null);
+      const r = await sendTestAlarm(sub?.endpoint ?? null).catch(() => ({ ok: false as const, error: "Could not send. Check your internet and try again." }));
+      setTest(r.ok ? { tone: "ok", text: "Lock your phone now. It will ring in 10 seconds." } : { tone: "error", text: r.error });
+    });
+  }
 
   function toggle() {
     const next = !on;
@@ -53,6 +68,18 @@ export function BirthAlarmToggle({ enabled }: { enabled: boolean }) {
           ? "Around a birth, your phone reminds you 3 times a day: 7am, about 1pm and 6pm. It stops for the day when you answer. Phone reminders must be on."
           : "Around a birth you get only the usual 7am and 6pm reminders."}
       </p>
+      {on && (
+        <div className="mt-3">
+          <button type="button" onClick={sendTest} disabled={testing} className={secondaryButton}>
+            {testing ? "Sending…" : "Send me a test alarm"}
+          </button>
+          {test && (
+            <p role="status" aria-live="polite" className={`mt-2 text-lg font-bold ${test.tone === "ok" ? "text-brand-800" : "text-red-800"}`}>
+              {test.text}
+            </p>
+          )}
+        </div>
+      )}
       <p role="status" className="mt-2 min-h-7 text-base font-bold">
         {pending ? (
           <span className="text-muted">Saving…</span>

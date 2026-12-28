@@ -80,6 +80,13 @@ function toJob(
 /** "Check Rosie for heat today" (full) or "check Rosie for heat" (inside the Sunday summary). */
 function whatToDo(job: Job, todayIso: string, form: "full" | "short"): string {
   const name = animalName(job.animal);
+  // A check that is late says so: "Test pig's heat check is 4 days late" (not "today").
+  const late = job.type !== "BIRTH_DUE" ? daysBetween(job.jobIso, todayIso) : 0;
+  if (late > 0) {
+    const check = job.type === "HEAT_CHECK" ? "heat check" : "pregnancy check";
+    const days = `${late} ${late === 1 ? "day" : "days"} late`;
+    return form === "full" ? `${name}'s ${check} is ${days}` : `${name}'s ${check}, ${days}`;
+  }
   let text: string;
   if (job.type === "HEAT_CHECK") text = form === "full" ? `Check ${name} for heat today` : `check ${name} for heat`;
   else if (job.type === "PREGNANCY_CHECK") text = form === "full" ? `Check if ${name} is pregnant today` : `check if ${name} is pregnant`;

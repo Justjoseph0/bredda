@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { measure } from "@/lib/perf";
 import { allowedEndpoint, pushConfig, sendToPhone } from "@/lib/push";
 import { hit } from "@/lib/rate-limit";
+import { after } from "next/server";
 import { requireUser } from "@/lib/session";
 
 export type PushStatus = {
@@ -107,6 +108,50 @@ async function sendTestImpl(): Promise<PushResult> {
     return { ok: false, error: "This phone stopped taking reminders. Turn them on again." };
   }
   return { ok: false, error: "Could not send. Check your internet and try again." };
+}
+
+/** The test alarm rings this long after the tap, so there is time to lock the phone. */
+const TEST_ALARM_DELAY_MS = 10_000;
+
+/**
+ * "Send me a test alarm": one birth alarm with exactly the real one's settings (urgent: stays on
+ * screen, rings again; high urgency), to the phone that tapped it only, 10 seconds later. It
+ * shares the "Send me a test" limit, and is a test (PushDelivery TEST): never a reminder sent
+ * (PushSend), so it does not show in Messages.
+ */
+async function sendTestAlarmImpl(endpoint: string | null): Promise<PushResult> {
+  const user = await requireUser();
+  const config = pushConfig();
+  if (!config) return { ok: false, error: "Phone reminders are not ready yet." };
+  const phone =
+    typeof endpoint === "string" && endpoint
+      ? await prisma.pushSubscription.findFirst({
+          where: { sessionId: user.sessionId, endpoint },
+          select: { id: true, userId: true, endpoint: true, p256dh: true, auth: true },
+        })
+      : null;
+  if (!phone) return { ok: false, error: "Phone reminders are off on this phone. Turn them on first, above." };
+  if ((await hit(prisma, `push-test:${user.id}`, "hour")) > TESTS_PER_HOUR) {
+    return { ok: false, error: "That is enough tests for now. Try again in an hour." };
+  }
+  const payload = {
+    title: "Bredda",
+    body: "URGENT: This is a test. Your birth alarm works.",
+    url: "/settings",
+    // Its own tag, so it never replaces a real birth alarm on the phone.
+    tag: "bredda-birth-test",
+    urgent: true,
+  };
+  // After the answer has gone back, so the farmer has time to lock the phone.
+  after(async () => {
+    await new Promise((r) => setTimeout(r, TEST_ALARM_DELAY_MS));
+    await sendToPhone(prisma, config, phone, payload, "TEST");
+  });
+  return { ok: true };
+}
+
+export async function sendTestAlarm(endpoint: string | null): Promise<PushResult> {
+  return measure("action sendTestAlarm", () => sendTestAlarmImpl(typeof endpoint === "string" ? endpoint : null));
 }
 
 export async function getPushStatus(endpoint: string | null = null): Promise<PushStatus> {

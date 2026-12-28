@@ -127,6 +127,9 @@ async function farmerAt(number) {
   const ozioma = await makeAnimal(db, f7.userId, { name: "Ozioma" });
   await makeJob(db, ozioma, "HEAT_CHECK", addDays(M, -7));
 
+  const fLate = await farmerAt("186");
+  await makeJob(db, await makeAnimal(db, fLate.userId, { name: "Pela" }), "PREGNANCY_CHECK", addDays(M, -1));
+
   const f8 = await farmer();
   await makeJob(db, await makeAnimal(db, f8.userId, { name: "Patience" }), "HEAT_CHECK", addDays(M, -8));
 
@@ -183,7 +186,8 @@ async function farmerAt(number) {
   check(m5?.data.body === "You have 2 jobs today" && m5?.data.url === "/today", "two animals: \"You have 2 jobs today\", opens Today", m5?.data);
   const m6 = await one(f6);
   check(m6?.data.body === "You have 2 jobs today" && m6?.data.url === `/animals/${nneka}`, "two jobs, one animal: opens her page", m6?.data);
-  check((await one(f7))?.data.body === "Check Ozioma for heat today", "7 days late: still in the daily message", (await one(f7))?.data.body);
+  check((await one(f7))?.data.body === "Ozioma's heat check is 7 days late", "7 days late: still in the daily message, and says it is late", (await one(f7))?.data.body);
+  check((await one(fLate))?.data.body === "Pela's pregnancy check is 1 day late", "1 day late: the pregnancy check says so", (await one(fLate))?.data.body);
   check((await inbox(f8.phone)).length === 0, "more than 7 days late: left out of the daily message");
   check((await inbox(f9.phone)).length === 0, "put off with \"Not yet\": nothing");
   check((await inbox(f10.phone)).length === 0, "already done: nothing");
@@ -429,7 +433,7 @@ async function switchLook(page) {
   await sw.waitFor();
   check((await sw.getAttribute("aria-checked")) === "true", "Settings: Phone reminders On");
   await clearPush();
-  await p.getByRole("button", { name: "Send me a test" }).click();
+  await p.getByRole("button", { name: "Send me a test", exact: true }).click();
   await p.getByText("Sent. It should arrive in a few seconds.").waitFor();
   const test = (await pushMessages()).filter((m) => m.path === P.path).map((m) => openPush(P.keys, m.body));
   check(test.length === 1 && test[0].body === "This is a test. Reminders are on for this phone.", "Send me a test: it comes to this phone", test);
@@ -438,6 +442,29 @@ async function switchLook(page) {
   const lastSent = (await db.query(`SELECT extract(epoch FROM (now() AT TIME ZONE 'UTC') - "lastSentAt") AS age FROM "PushSubscription" WHERE endpoint=$1`, [P.endpoint])).rows[0]?.age;
   check(lastSent !== null && lastSent !== undefined && Math.abs(Number(lastSent)) < 60, "Send me a test: this phone's \"last sent\" is updated (seconds ago)", lastSent);
   check((await deliveriesFor(u1)).some((d) => d.kind === "TEST" && d.result === "SENT"), "Send me a test: recorded as a test");
+
+  // "Send me a test alarm": this phone only, about 10 seconds later, the birth alarm's own settings.
+  {
+    await clearPush();
+    const sendsBefore = (await sendsFor(u1)).length;
+    const tapped = Date.now();
+    await p.getByRole("button", { name: "Send me a test alarm" }).click();
+    await p.getByText("Lock your phone now. It will ring in 10 seconds.").waitFor();
+    await p.waitForTimeout(3000);
+    check((await pushMessages()).filter((m) => m.path === P.path).length === 0, "test alarm: nothing yet a few seconds after the tap");
+    let raw = null;
+    for (let i = 0; i < 60 && !raw; i++) {
+      await p.waitForTimeout(250);
+      raw = (await pushMessages()).filter((m) => m.path === P.path)[0] ?? null;
+    }
+    const waited = Date.now() - tapped;
+    const alarm = raw && openPush(P.keys, raw.body);
+    check(alarm?.body === "URGENT: This is a test. Your birth alarm works." && alarm.urgent === true && alarm.tag === "bredda-birth-test", "test alarm: URGENT, urgent like the real birth alarm, its own tag", alarm);
+    check(likeEveryMessage(raw), "test alarm: high urgency, kept until midnight, like the real one", { ttl: raw?.ttl, urgency: raw?.urgency });
+    check(waited >= 9500 && waited < 20000, "test alarm: about 10 seconds after the tap", waited);
+    check((await pushMessages()).length === 1, "test alarm: this phone only", (await pushMessages()).length);
+    check((await sendsFor(u1)).length === sendsBefore, "test alarm: not a reminder sent (not in Messages)");
+  }
   await shot(p, "push-settings-on-pixel7");
   const onLook = await switchLook(p);
   check(onLook.knobRight && onLook.colour === "on", "switch On looks on: knob on the right, dark red", onLook);
@@ -445,6 +472,9 @@ async function switchLook(page) {
   await sw.click();
   await p.getByText("Saved. Reminders are off for this phone.").waitFor();
   check((await rowsFor(P.endpoint)).length === 0 && (await sw.getAttribute("aria-checked")) === "false", "switch off: this phone removed");
+  await p.getByRole("button", { name: "Send me a test alarm" }).click();
+  await p.getByText("Phone reminders are off on this phone. Turn them on first, above.").waitFor();
+  check(true, "test alarm with phone reminders off: turn them on first");
   const offLook = await switchLook(p);
   check(!offLook.knobRight && offLook.colour === "off", "switch Off looks off once it settles: knob on the left, grey", offLook);
   await shot(p, "push-settings-off-pixel7");
