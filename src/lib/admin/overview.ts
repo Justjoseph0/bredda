@@ -64,12 +64,15 @@ export type Overview = {
 
 export async function overview(period: PeriodKey, now = new Date()): Promise<Overview> {
   const { today, current, before } = windows(period, now);
-  const excluded = await testAccountIds();
+  // Independent, so in one round trip (each costs about 0.3 s from Nigeria in development).
+  const [excluded, firstVisit] = await Promise.all([
+    testAccountIds(),
+    prisma.farmerDay.findFirst({ orderBy: { firstAt: "asc" }, select: { firstAt: true } }),
+  ]);
   const notTest = excluded.length ? { notIn: excluded } : undefined;
   const user = { id: notTest };
   const within = (w: Window) => ({ gte: w.from, lt: w.to });
 
-  const firstVisit = await prisma.farmerDay.findFirst({ orderBy: { firstAt: "asc" }, select: { firstAt: true } });
   const counting = countedFrom(firstVisit?.firstAt ?? null);
 
   const compared = async (count: (w: Window) => Promise<number>): Promise<Compared> => {

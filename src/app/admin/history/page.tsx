@@ -42,16 +42,17 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/histo
   const action = one(sp.action);
   const before = one(sp.before);
 
-  const [people, actions] = await Promise.all([
+  // The filter lists and the rows do not depend on each other: one round trip.
+  const [people, actions, rows] = await Promise.all([
     prisma.adminAudit.findMany({ distinct: ["staffEmail"], select: { staffEmail: true }, orderBy: { staffEmail: "asc" } }),
     prisma.adminAudit.findMany({ distinct: ["action"], select: { action: true }, orderBy: { action: "asc" } }),
+    prisma.adminAudit.findMany({
+      where: { ...(who ? { staffEmail: who } : {}), ...(action ? { action } : {}) },
+      orderBy: [{ at: "desc" }, { id: "desc" }],
+      take: PER_PAGE + 1,
+      ...(before ? { cursor: { id: before }, skip: 1 } : {}),
+    }),
   ]);
-  const rows = await prisma.adminAudit.findMany({
-    where: { ...(who ? { staffEmail: who } : {}), ...(action ? { action } : {}) },
-    orderBy: [{ at: "desc" }, { id: "desc" }],
-    take: PER_PAGE + 1,
-    ...(before ? { cursor: { id: before }, skip: 1 } : {}),
-  });
   const more = rows.length > PER_PAGE;
   const shown = rows.slice(0, PER_PAGE);
   // Farmers still there get a link to their page; deleted ones keep only their masked label.

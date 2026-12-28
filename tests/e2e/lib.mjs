@@ -328,3 +328,10 @@ export async function adminSignIn(page, { sub, email, verified = true }, path = 
   await page.waitForURL((u) => u.origin === new URL(BASE).origin && !u.pathname.startsWith("/api/"));
   await page.waitForLoadState("networkidle");
 }
+
+/** Makes the app's network to the database fail: "cut", "freeze", "down" or back to "normal" (db-relay.mjs). */
+export async function dbNetwork(action) {
+  const r = await fetch(`${process.env.E2E_DB_CONTROL}/${action}`, { method: "POST" });
+  if (!r.ok) throw new Error(`db relay: ${action} failed (${r.status})`);
+  return r.json();
+}

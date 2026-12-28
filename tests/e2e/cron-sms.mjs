@@ -55,6 +55,13 @@ async function farmerInApp(digits, ip) {
 }
 
 /** goTo(n): every date of this animal moved back n days, as if n days had passed. morning(): runs the 7am jobs. */
+/**
+ * The 7am phone message for one job today: on a Sunday it is the week's summary instead (the
+ * app's design: push-messages.ts), so a run on a Sunday expects that.
+ */
+const SUNDAY = new Date(`${TODAY}T12:00:00Z`).getUTCDay() === 0;
+const dailyMessage = (weekday, sunday) => (SUNDAY ? `This week: 1 job. Today: ${sunday}.` : weekday);
+
 function daysOf(animalId, userId, myPhone, phoneE164) {
   let day = 0;
   async function goTo(n) {
@@ -114,7 +121,7 @@ function daysOf(animalId, userId, myPhone, phoneE164) {
   await goTo(3);
   const heat = await makeJob(db, wanda, "HEAT_CHECK", TODAY);
   got = await morning();
-  check(got.ok && got.pushed.join() === "Check Wanda for heat today", "day 3, another job: the phone reminder is that job only", got.pushed);
+  check(got.ok && got.pushed.join() === dailyMessage("Check Wanda for heat today", "check Wanda for heat"), "day 3, another job: the phone reminder is that job only", got.pushed);
   if (MODE === "sms") check(got.texts.length === 1 && /heat/i.test(got.texts[0]) && !/pregnan/i.test(got.texts[0]), "day 3, another job: the SMS is that job only", got.texts);
   j = await job();
   check(j.status === "PENDING" && j.until === addDays(TODAY, 4) && j.sentAt === null, "day 3: the check still waits, not texted", j);
@@ -128,7 +135,7 @@ function daysOf(animalId, userId, myPhone, phoneE164) {
   // Day 7: the check comes again.
   await goTo(7);
   got = await morning();
-  check(got.ok && got.pushed.join() === "Check if Wanda is pregnant today", "day 7: the phone reminder comes", got.pushed);
+  check(got.ok && got.pushed.join() === dailyMessage("Check if Wanda is pregnant today", "check if Wanda is pregnant"), "day 7: the phone reminder comes", got.pushed);
   if (MODE === "sms") check(got.texts.length === 1 && /Wanda/.test(got.texts[0]) && /pregnan/i.test(got.texts[0]), "day 7: the SMS comes", got.texts);
   else check(got.texts.length === 0, "day 7, no SMS service: no SMS");
 }
